@@ -7,7 +7,7 @@ import { useWebSerial } from '@/composables/useWebSerial';
 import { parsePrinterStatus, type PrinterStatus } from '@/core/PrinterStatus';
 import { convertToGreyscaleByLuminance, ditherWithAtkinson } from '@/utils/image';
 import { BluetoothIcon, OctagonAlertIcon } from 'lucide-vue-next';
-import { onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, onUnmounted, ref, toValue, useTemplateRef } from 'vue';
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
@@ -17,8 +17,47 @@ const printerStatus = ref<PrinterStatus | null>(null);
 
 const drawAreaRef = useTemplateRef('drawAreaRef');
 
-const width = ref(240);
-const height = ref(320);
+/**
+ * note: pixel and label sizes are rotates right now,
+ * needs refactoring later
+ */
+interface PrintConfig {
+  pixelWidth: number;
+  pixelHeight: number;
+  labelWidthMm: number;
+  labelHeightMm: number;
+  gapWidthMm: number;
+  mirror: 0 | 1;
+  direction: 0 | 1;
+  bitmapMode: 0 | 1 | 2 | 3;
+}
+
+const PM220PrintConfig: PrintConfig = {
+  pixelWidth: 240,
+  pixelHeight: 320,
+  labelWidthMm: 40.0,
+  labelHeightMm: 30.0,
+  gapWidthMm: 6.0,
+  mirror: 0,
+  direction: 1,
+  bitmapMode: 1,
+};
+
+const P21PrintConfig: PrintConfig = {
+  pixelWidth: 284,
+  pixelHeight: 96,
+  labelWidthMm: 14.0,
+  labelHeightMm: 40.0,
+  gapWidthMm: 5.0,
+  mirror: 1,
+  direction: 1,
+  bitmapMode: 1,
+};
+
+const printerConfig = ref(P21PrintConfig);
+
+const width = computed(() => printerConfig.value.pixelWidth);
+const height = computed(() => printerConfig.value.pixelHeight);
 
 const { open, connected, write, close, isSupported } = useWebSerial((data) => {
   console.log('IN', data);
@@ -70,28 +109,27 @@ async function print() {
    * P21: 1
    * PM220: 3 (but 1 seems to work just fine)
    */
-  const bitmapMode = 1;
+  const bitmapMode = toValue(printerConfig.value.bitmapMode);
   /**
    * P21: 1
    * PM220: 0
    */
-  const mirror = 0; // 0 or 1
+  const mirror = toValue(printerConfig.value.mirror); // 0 or 1
   /**
    * P21: 1
    * PM220: 0 (1 works too, does not really matter)
    */
-  const direction = 1;
+  const direction = toValue(printerConfig.value.direction);
   /**
    *
    */
   // const labelWidth = '14.0 mm';
   // const labelHeight = '40.0 mm';
-  const labelWidth = '40.0 mm';
-  const labelHeight = '30.0 mm';
+  const labelWidth = `${printerConfig.value.labelWidthMm} mm`;
+  const labelHeight = `${printerConfig.value.labelHeightMm} mm`;
 
   // const gapWidth = '5.0 mm';
-  const gapWidth = '6.0 mm';
-
+  const gapWidth = `${printerConfig.value.gapWidthMm} mm`;
   const context = drawAreaRef.value?.canvas?.getContext('2d', { willReadFrequently: true });
 
   if (!context) {
@@ -164,6 +202,14 @@ function handleDisconnect() {
   close();
 }
 
+function selectPrinter(printerType: 'PM220' | 'P21') {
+  if (printerType === 'PM220') {
+    printerConfig.value = PM220PrintConfig;
+  } else {
+    printerConfig.value = P21PrintConfig;
+  }
+}
+
 onUnmounted(() => {
   close();
 });
@@ -172,6 +218,10 @@ onUnmounted(() => {
 <template>
   <main class="p-6 flex gap-5 justify-center">
     <div class="flex gap-3 flex-col">
+      <div>
+        <AppButton variant="link" @click="selectPrinter('PM220')">PM220</AppButton>
+        <AppButton variant="link" @click="selectPrinter('P21')">P21</AppButton>
+      </div>
       <div>
         <AppButton
           class="rounded-full h-11 pr-3 text-lg"

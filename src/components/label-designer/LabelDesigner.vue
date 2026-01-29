@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Canvas, Textbox } from 'fabric';
-import { markRaw, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { markRaw, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import Toolbar from './Toolbar.vue';
 import ToolPanel from './ToolPanel.vue';
 
@@ -29,7 +29,18 @@ function emitCurrentImageData() {
   emit('update:imageData', imageData);
 }
 
-onMounted(() => {
+watch(
+  () => [props.width, props.height],
+  () => {
+    if (fabricCanvas.value) {
+      fabricCanvas.value.dispose();
+    }
+    createFabricCanvas();
+  },
+  { immediate: true },
+);
+
+function createFabricCanvas() {
   const canvasElement = canvasRef.value;
   if (canvasElement) {
     /** https://github.com/fabricjs/fabric.js/issues/6680#issuecomment-2109881660 */
@@ -66,8 +77,11 @@ onMounted(() => {
     });
     fabricCanvas.value.add(helloWorld);
     fabricCanvas.value.renderAll();
-    const test = fabricCanvas.value.getContext();
   }
+}
+
+onMounted(() => {
+  createFabricCanvas();
 });
 
 onUnmounted(() => {
