@@ -3,7 +3,11 @@ import { onScopeDispose, ref } from 'vue';
 export type WebSerialConfig = { port: SerialPort };
 export function useWebSerial(callback: (data: Uint8Array) => void) {
   const connected = ref(false);
-  const isSupported = ref(typeof navigator !== 'undefined' && !!navigator.serial);
+  const isSupported = ref(
+    (typeof window === 'undefined' || window.self === window.top) &&
+      typeof navigator !== 'undefined' &&
+      !!navigator.serial,
+  );
   let active: SerialPort | null = null;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let writing: Promise<void> | undefined;
