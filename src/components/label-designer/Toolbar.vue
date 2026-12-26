@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Circle, loadSVGFromString, Polyline, Rect, Textbox, util, type Canvas } from 'fabric';
-import { CircleIcon, MinusIcon, RectangleHorizontalIcon, TypeIcon } from 'lucide-vue-next';
+import { CircleIcon, MinusIcon, RectangleHorizontalIcon, TypeIcon } from '@lucide/vue';
 import AppButton from '../AppButton.vue';
 import SelectFileButton from '../SelectFileButton.vue';
 

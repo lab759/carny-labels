@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { cn } from '@/utils/cn';
-import { FileIcon } from 'lucide-vue-next';
+import { FileIcon } from '@lucide/vue';
 import type { HTMLAttributes } from 'vue';
 import { appButtonVariants, type AppButtonVariants } from './AppButtonVariants';
 

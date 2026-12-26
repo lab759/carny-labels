@@ -6,7 +6,7 @@ import PrinterStatusCard from '@/components/PrinterStatusCard.vue';
 import { useWebSerial } from '@/composables/useWebSerial';
 import { parsePrinterStatus, type PrinterStatus } from '@/core/PrinterStatus';
 import { convertToGreyscaleByLuminance, ditherWithAtkinson } from '@/utils/image';
-import { BluetoothIcon, OctagonAlertIcon } from 'lucide-vue-next';
+import { BluetoothIcon, OctagonAlertIcon } from '@lucide/vue';
 import { computed, onUnmounted, ref, toValue, useTemplateRef } from 'vue';
 
 const textDecoder = new TextDecoder();
