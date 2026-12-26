@@ -1,0 +1,207 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: true });
+const textInput = (page: Page) => page.getByRole('textbox', { name: 'Text', exact: true });
+
+async function selectLayer(page: Page, name: string) {
+  const layers = page.locator('.layers');
+  if (!(await layers.isVisible())) await button(page, /^(Layers|Edit)$/).click();
+  await layers.getByRole('button', { name, exact: true }).click();
+  await expect(textInput(page)).toHaveValue(name);
+}
+
+async function rename(page: Page, from: string, to: string) {
+  await selectLayer(page, from);
+  await textInput(page).fill(to);
+  await textInput(page).press('Enter');
+  await expect(page.locator('.layers')).toContainText(to);
+}
+
+async function checkFit(page: Page, width: number, height: number) {
+  const art = page.locator('.stage > svg');
+  await expect(art).toHaveAttribute('viewBox', `0 0 ${width} ${height}`);
+  await expect(art).toBeInViewport({ ratio: 0.99 });
+  const viewport = page.viewportSize()!;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    viewport.width,
+  );
+  const box = (await art.boundingBox())!;
+  expect(box.width).toBeGreaterThan(150);
+  expect(box.width / box.height).toBeCloseTo(width / height, 1);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+});
+
+test('layer edits survive engine switches, undo and redo', async ({ page }) => {
+  await rename(page, 'House Blend', 'Espresso');
+  await button(page, 'SVG').click();
+  const art = page.locator('.stage svg.art');
+  await expect(art).toContainText('Espresso');
+  await button(page, 'Undo').click();
+  await expect(art).toContainText('House Blend');
+  await button(page, 'Redo').click();
+  await expect(art).toContainText('Espresso');
+  await rename(page, 'Espresso', 'Dark roast');
+  await button(page, 'Fabric').click();
+  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+  await selectLayer(page, 'Dark roast');
+});
+
+test('printer designs are independent and fit the viewport', async ({ page }) => {
+  const printer = page.locator('.bar select');
+  await checkFit(page, 284, 96);
+  await rename(page, 'House Blend', 'Mocha');
+  await printer.selectOption('PM220');
+  await checkFit(page, 240, 320);
+  await rename(page, 'Sweet Basil', 'Mint');
+  await printer.selectOption('P21');
+  await checkFit(page, 284, 96);
+  await expect(page.locator('.layers')).toContainText('Mocha');
+  await printer.selectOption('PM220');
+  await selectLayer(page, 'Mint');
+});
+
+async function dragRight(page: Page, mobile: boolean) {
+  const box = (await page.locator('.stage').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const distance = box.width / 8;
+  if (mobile) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: x + (distance * i) / 8, y }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + distance, y, { steps: 8 });
+    await page.mouse.up();
+  }
+}
+
+for (const engine of ['Fabric', 'SVG']) {
+  test(`${engine} drag updates the layer position`, async ({ page, isMobile }) => {
+    await button(page, engine).click();
+    await button(page, isMobile ? 'Text' : 'Add text').click();
+    await textInput(page).fill('Drag me');
+    await textInput(page).press('Enter');
+    await expect(
+      page.locator(engine === 'Fabric' ? '.stage .upper-canvas' : '.stage .selected'),
+    ).toBeVisible();
+    await dragRight(page, !!isMobile);
+    await selectLayer(page, 'Drag me');
+    const center = page.getByRole('spinbutton', { name: 'Center X' });
+    // One eighth of the 284-dot label is 35.5 dots, independent of display zoom.
+    await expect
+      .poll(async () => Math.abs(Number(await center.inputValue()) - 177.5))
+      .toBeLessThan(2);
+  });
+}
+
+async function preview(page: Page) {
+  await page.locator('header .primary').click();
+  const proof = page.getByAltText('Decoded monochrome print preview');
+  await expect(proof).toBeVisible();
+  return proof;
+}
+
+test('autosave, saved label and decoded proof reflect edits', async ({ page }) => {
+  const before = await (await preview(page)).getAttribute('src');
+  await button(page, 'Close').click();
+  await rename(page, 'House Blend', 'Espresso');
+  await expect(page.locator('.foot')).toContainText('Saved locally');
+  await page.reload();
+  await expect(page.locator('.layers')).toContainText('Espresso');
+  await button(page, 'My labels').click();
+  await page.getByLabel('Label name').fill('Coffee test');
+  await button(page, 'Save a copy').click();
+  await expect(page.locator('dialog li')).toContainText('Coffee test');
+  await button(page, 'Close').click();
+  await rename(page, 'Espresso', 'Decaf');
+  await button(page, 'My labels').click();
+  await page.locator('dialog .open').click();
+  await expect(page.locator('.layers')).toContainText('Espresso');
+  const proof = await preview(page);
+  expect(await proof.getAttribute('src')).not.toBe(before);
+  await expect(proof).toHaveJSProperty('naturalWidth', 284);
+});
+
+test('a QR code can be added and printed from either renderer', async ({ page }) => {
+  await page.getByTitle('Images, QR codes and barcodes').click();
+  await button(page, 'QR code').click();
+  await page.locator('textarea').fill('Coffee');
+  await page.locator('dialog footer .primary').click();
+  await expect(page.locator('.layers')).toContainText('QR code');
+  const before = await (await preview(page)).getAttribute('src');
+  await button(page, 'Close').click();
+  await button(page, 'SVG').click();
+  await expect(page.locator('.stage image')).toBeVisible();
+  const proof = await preview(page);
+  expect(await proof.getAttribute('src')).toEqual(before);
+});
+
+test('CSV fields produce distinct print proofs', async ({ page, isMobile }) => {
+  await rename(page, 'House Blend', '{{roast}}');
+  if (isMobile) await button(page, 'Templates').click();
+  await button(page, 'Batch').click();
+  await button(page, 'CSV').click();
+  await page.getByLabel('CSV data').fill('roast\nDark\nLight');
+  await button(page, 'Apply 2 labels').click();
+  const proof = await preview(page);
+  const first = await proof.getAttribute('src');
+  await button(page, 'Next label').click();
+  await expect(proof).not.toHaveAttribute('src', first!);
+});
+
+test('exported JSON restores rotated, resized items and the exact proof', async ({
+  page,
+  isMobile,
+}) => {
+  await selectLayer(page, 'House Blend');
+  for (const [name, value] of [
+    ['Size', '18'],
+    ['Angle °', '12'],
+  ]) {
+    const field = page.getByRole('spinbutton', { name });
+    await field.fill(value);
+    await field.blur();
+  }
+  if (isMobile) await page.getByTitle('Done').click();
+  const proof = await (await preview(page)).getAttribute('src');
+  await button(page, 'Close').click();
+  await button(page, 'My labels').click();
+  const download = page.waitForEvent('download');
+  await button(page, 'Export JSON').click();
+  const file = await (await download).path();
+  await button(page, 'Close').click();
+  await button(page, 'SVG').click();
+  await rename(page, 'House Blend', 'Changed');
+  await button(page, 'My labels').click();
+  await page.locator('dialog input[type=file]').setInputFiles(file);
+  await expect(page.locator('.layers')).toContainText('House Blend');
+  expect(await (await preview(page)).getAttribute('src')).toEqual(proof);
+});
+
+test('the installed shell and lazy insert panel load offline', async ({ page, context }) => {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+  await page.getByTitle('Images, QR codes and barcodes').click();
+  await button(page, 'Barcode').click();
+  await page.getByPlaceholder('Enter a value').fill('COFFEE');
+  await page.locator('dialog footer .primary').click();
+  await expect(page.locator('.layers')).toContainText('Barcode');
+});
