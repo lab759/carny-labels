@@ -55,3 +55,10 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 - [x] Multi-select via canvas or Layers, select all, drag/nudge together and delete. Layer order: one step or all the way, preserving relative order.
 - [x] Align left, horizontal center, right, top, vertical center, bottom. Selection aligns individual objects against the selection bounds. Group to label preserves spacing and moves the whole selection. Dimensions use rotated element boxes, not the ink contour.
 - [x] Targeted checks: ordering/geometry unit tests, desktop Shift-click in both renderers, mobile/desktop checkbox selection, alignment, reordering and edit history. Single-worker runs only.
+
+## Follow-up — split labels, rotation and layer management
+- [x] Horizontal and vertical split with one live, editable panel. The tinted copy is a half-turn, not a reflection. Configuration persists in JSON, drafts, saved labels, and batch proofs. The guide is editor-only. Exact print symmetry is applied after dithering.
+- [x] Rotate view by quarter turns; fit, drag, arrow keys and alignment follow the visible axes. New elements face the viewer. Existing print orientation is unchanged. View angle is session-only.
+- [x] Group/ungroup (flat groups), lock/unlock, reorder by grip, and distribute three or more layers by equal gaps. Grouped items move as one unit; ungroup to edit individual contents.
+- [x] Targeted checks: six unit tests for split geometry, both profiles, both axes, rotation and distribution; four browser checks across desktop/mobile for split, preview equality, layers and locking (desktop drag). No new hardware results.
+- [ ] Print and fold a sample on each stock, checking readability and physical fold location. Check rotated editing on real touch devices.

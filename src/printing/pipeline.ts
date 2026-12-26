@@ -31,6 +31,7 @@ export interface Raster {
   data: Uint8ClampedArray;
 }
 export interface PrintOptions {
+  split?: import('../editor/split').Split;
   density: number;
   threshold: number;
   dither: boolean;
@@ -52,7 +53,7 @@ function header(device: Device, density: number) {
 export function encodeJob(
   device: Device,
   image: Raster,
-  { density = 10, threshold = 200, dither = false }: Partial<PrintOptions> = {},
+  { density = 10, threshold = 200, dither = false, split }: Partial<PrintOptions> = {},
 ) {
   const { width, height } = profiles[device];
   if (image.width !== width || image.height !== height || image.data.length !== width * height * 4)
@@ -68,7 +69,15 @@ export function encodeJob(
   // Rotate counter-clockwise. Paper is one, ink zero, most significant bit first.
   for (let y = 0; y < width; y++)
     for (let x = 0; x < height; x++) {
-      if (data[4 * (x * width + width - 1 - y)]! < threshold) {
+      // Resolve the copy after dithering: every printed dot on the second
+      // side is an exact half-turn of a dot on the editable side.
+      const original = x * width + width - 1 - y;
+      const copy =
+        split === 'horizontal'
+          ? x >= height / 2
+          : split === 'vertical' && width - 1 - y >= width / 2;
+      const source = copy ? width * height - 1 - original : original;
+      if (data[4 * source]! < threshold) {
         const i = prefix.length + y * stride + (x >> 3);
         result[i] = result[i]! & ~(128 >> (x % 8));
       }

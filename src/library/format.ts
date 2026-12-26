@@ -1,6 +1,14 @@
 import { borders, icons } from '../editor/labels.js';
 
-type Item = { x: number; y: number; angle: number; size: number } & (
+import type { Split } from '../editor/split';
+type Item = {
+  group?: number;
+  locked?: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  size: number;
+} & (
   | { text: string; font: string; bold?: boolean }
   | { icon: string }
   | { shape: 'line' | 'rect' | 'circle'; aspect: number }
@@ -8,7 +16,7 @@ type Item = { x: number; y: number; angle: number; size: number } & (
 );
 export interface Payload {
   device: 'P21' | 'PM220';
-  doc: { border: number; items: Item[] };
+  doc: { split?: Split; border: number; items: Item[] };
 }
 
 const version = 1;
@@ -25,7 +33,15 @@ function number(value: unknown) {
 function item(value: unknown): Item {
   record(value);
   const { text, font, bold, icon, shape, src, name } = value;
+  const { group, locked } = value;
+  check(
+    group === undefined ||
+      (typeof group === 'number' && Number.isSafeInteger(group) && group > 0 && group < 100000000),
+  );
+  check(locked === undefined || typeof locked === 'boolean');
   const base = {
+    group,
+    locked,
     x: number(value.x),
     y: number(value.y),
     size: number(value.size),
@@ -64,7 +80,19 @@ export async function importLabel(file: File): Promise<Payload> {
   const border = number(doc.border);
   check(Number.isInteger(border) && border >= 0 && border < borders.length);
   check(Array.isArray(doc.items) && doc.items.length <= 500);
+  const split = doc.split;
+  check(split === undefined || split === 'horizontal' || split === 'vertical');
   const items = doc.items.map(item);
+  const seen = new Set<number>();
+  items.forEach((o, i) => {
+    if (!o.group) return;
+    if (seen.has(o.group))
+      check(
+        items[i - 1]?.group === o.group && !!items[i - 1]?.locked === !!o.locked,
+        'Invalid layer group',
+      );
+    seen.add(o.group);
+  });
   let pixels = 0;
   for (const entry of items) {
     if (!('src' in entry)) continue;
@@ -77,7 +105,7 @@ export async function importLabel(file: File): Promise<Payload> {
     image.src = entry.src;
     await image.decode();
   }
-  return { device, doc: { border, items } };
+  return { device, doc: { border, items, split } };
 }
 
 export function exportLabel({ device, doc }: Payload, name: string) {

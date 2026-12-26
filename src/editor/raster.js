@@ -1,4 +1,5 @@
 import { h, render } from 'vue';
+import { panel } from './split';
 import Art from './Art.vue';
 import { fill, fields, validate } from '../batch/fields';
 import { profiles } from '../printing/pipeline';
@@ -6,6 +7,7 @@ import { profiles } from '../printing/pipeline';
 // Always use the same SVG proof, without handles, independent of display zoom.
 export async function renderJobs(doc, device, rows) {
   const { width: w, height: hgt } = profiles[device];
+  const side = panel(w, hgt, doc.split);
   const names = fields(doc.items.map((item) => item.text ?? ''));
   if (names.length && !rows.length) throw Error('Use Batch to supply your template values first.');
   const jobs = names.length ? validate(rows, names) : [{}];
@@ -15,7 +17,7 @@ export async function renderJobs(doc, device, rows) {
       item.text ? { ...item, text: fill(item.text, row) } : item,
     );
     const el = document.createElement('div');
-    render(h(Art, { doc: { ...doc, items }, w, h: hgt, width: w, height: hgt }), el);
+    render(h(Art, { doc: { ...doc, items }, w: side.width, h: side.height, ...side }), el);
     const svg = new XMLSerializer().serializeToString(el.firstElementChild);
     render(null, el);
     const image = new Image();

@@ -693,3 +693,130 @@ select:focus-visible {
     }
   }
 }
+.studio {
+  .sheet-view {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    background: white;
+    border-radius: 7px;
+    box-shadow:
+      0 0 0 1px #133e4512,
+      0 6px 20px #1e42421a,
+      0 18px 40px #214c4d0c;
+  }
+  .sheet-view .stage {
+    box-shadow: none;
+  }
+  .sheet-view:is(.horizontal, .vertical) .stage {
+    overflow: hidden;
+    border-radius: 0;
+  }
+  .linked {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    transform: rotate(180deg);
+    pointer-events: none;
+    overflow: hidden;
+    background: #f4f9f8;
+  }
+  .fold {
+    position: absolute;
+    pointer-events: none;
+  }
+  .horizontal .fold {
+    top: 50%;
+    left: 0;
+    right: 0;
+    border-top: 1.5px dashed var(--teal);
+  }
+  .vertical .fold {
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1.5px dashed var(--teal);
+  }
+  .paper .size {
+    width: max-content;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .hit.locked {
+    pointer-events: none;
+  }
+  .layer-entry {
+    padding-left: 0;
+  }
+  .layer-entry .lock,
+  .layer-entry .grip {
+    padding: 0 3px;
+    width: 25px;
+    flex: none;
+    justify-content: center;
+    color: var(--muted);
+  }
+  .layer-entry .grip {
+    cursor: grab;
+    touch-action: none;
+  }
+  .layer-entry .lock svg,
+  .layer-entry .grip svg {
+    width: 15px;
+  }
+  .layer-entry.above {
+    box-shadow: 0 -2px var(--teal);
+  }
+  .layer-entry.below {
+    box-shadow: 0 2px var(--teal);
+  }
+  .group-tool {
+    background: var(--soft);
+    color: var(--teal);
+  }
+  .split-select {
+    color: var(--teal);
+    font-size: 13px;
+  }
+  .zoomer button:first-child {
+    margin-right: 5px;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+  }
+  @media (max-width: 1210px) {
+    .bar .stock {
+      display: none;
+    }
+    .foot small:last-child {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) {
+    .bar .split-select {
+      font-size: 12px;
+      max-width: 100px;
+    }
+    .footer {
+      gap: 0;
+    }
+    .bar select {
+      max-width: 85px;
+    }
+    .layer-entry .lock,
+    .layer-entry .grip {
+      width: 34px;
+    }
+  }
+  @media (max-width: 370px) {
+    .bar .split-select {
+      max-width: 104px;
+    }
+    .bar select {
+      max-width: 76px;
+    }
+    .bar button {
+      padding-inline: 3px;
+    }
+  }
+}

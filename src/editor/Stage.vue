@@ -1,10 +1,11 @@
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue';
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { Canvas, FabricImage, FabricText, Rect, Ellipse } from 'fabric';
 import { iconSvg, width, height } from './labels';
+import { toLocal } from './split';
 import Art from './Art.vue';
 import Border from './Border.vue';
-const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection']);
+const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection', 'turn']);
 const emit = defineEmits(['select', 'change', 'edit', 'commit', 'shift']);
 const el = ref(),
   root = ref();
@@ -13,6 +14,13 @@ let c,
   drag,
   version = 0;
 const images = new Map();
+const overlay = computed(
+  () =>
+    p.engine === 'SVG' ||
+    p.turn !== 0 ||
+    p.selection.length > 1 ||
+    p.doc.items.some((o) => o.group),
+);
 function scale() {
   if (!c) return;
   c.setDimensions({ width: Math.round(p.w * p.zoom), height: Math.round(p.h * p.zoom) });
@@ -23,7 +31,7 @@ function syncFabricSelection() {
   if (!c || busy) return;
   busy = true;
   const item = c.item(p.sel);
-  if (p.sel < 0) c.discardActiveObject();
+  if (p.sel < 0 || overlay.value) c.discardActiveObject();
   else if (item) c.setActiveObject(item);
   c.requestRenderAll();
   busy = false;
@@ -36,6 +44,8 @@ async function draw() {
   const objects = await Promise.all(
     p.doc.items.map(async (o) => {
       const options = {
+        selectable: !o.locked,
+        evented: !o.locked,
         left: o.x,
         top: o.y,
         angle: o.angle,
@@ -153,10 +163,28 @@ function fabricToggle(e) {
   const i = index(c.findTarget(e).target);
   if (i >= 0) emit('select', i, e);
 }
+function vector(e, r, o) {
+  const [x, y] = toLocal(
+    e.clientX - r.left - r.width / 2,
+    e.clientY - r.top - r.height / 2,
+    p.turn,
+  );
+  return [x + (p.w / 2 - o.x) * p.zoom, y + (p.h / 2 - o.y) * p.zoom];
+}
 function start(e, i, action) {
   if (e.button !== 0 || !e.isPrimary) return;
   if (e.shiftKey || e.ctrlKey || e.metaKey) {
     emit('select', i, e);
+    return;
+  }
+  if (p.doc.items[i].group && !p.selection.includes(i)) {
+    emit('select', i);
+    drag = {
+      group: p.doc.items.flatMap((o, n) => (o.group === p.doc.items[i].group ? [n] : [])),
+      x: e.clientX,
+      y: e.clientY,
+    };
+    root.value.setPointerCapture(e.pointerId);
     return;
   }
   if (p.selection.length > 1 && p.selection.includes(i)) {
@@ -167,23 +195,25 @@ function start(e, i, action) {
   emit('select', i);
   const o = p.doc.items[i];
   const r = root.value.getBoundingClientRect();
-  const dx = e.clientX - r.left - o.x * p.zoom,
-    dy = e.clientY - r.top - o.y * p.zoom;
+  const [dx, dy] = vector(e, r, o);
   drag = { i, action, o: { ...o }, dx, dy, r };
   e.currentTarget.setPointerCapture(e.pointerId);
 }
 function move(e) {
   if (!drag || !e.isPrimary) return;
   if (drag.group) {
-    emit('shift', drag.group, (e.clientX - drag.x) / p.zoom, (e.clientY - drag.y) / p.zoom);
+    emit(
+      'shift',
+      drag.group,
+      ...toLocal((e.clientX - drag.x) / p.zoom, (e.clientY - drag.y) / p.zoom, p.turn),
+    );
     drag.x = e.clientX;
     drag.y = e.clientY;
     return;
   }
   const { i, action, o, dx, dy, r } = drag,
     z = p.zoom;
-  const x = e.clientX - r.left - o.x * z,
-    y = e.clientY - r.top - o.y * z;
+  const [x, y] = vector(e, r, o);
   emit(
     'change',
     i,
@@ -218,16 +248,12 @@ function end(e) {
       ><canvas ref="el"
     /></template>
     <Art v-else class="art" :doc :w :h />
-    <div
-      v-if="engine === 'SVG' || selection.length > 1"
-      class="hits"
-      @pointerdown.self="emit('select', -1)"
-    >
+    <div v-if="overlay" class="hits" @pointerdown.self="emit('select', -1)">
       <div
         v-for="(o, i) of doc.items"
         :key="i"
         class="hit"
-        :class="{ selected: selection.includes(i) }"
+        :class="{ locked: o.locked, selected: selection.includes(i) }"
         :style="{
           left: o.x * zoom + 'px',
           top: o.y * zoom + 'px',

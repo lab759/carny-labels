@@ -53,7 +53,7 @@ test('layer edits survive engine switches, undo and redo', async ({ page }) => {
 });
 
 test('printer designs are independent and fit the viewport', async ({ page }) => {
-  const printer = page.locator('.bar select');
+  const printer = page.getByLabel('Printer', { exact: true });
   await checkFit(page, 284, 96);
   await rename(page, 'House Blend', 'Mocha');
   await printer.selectOption('PM220');
@@ -254,5 +254,60 @@ test('shift-click selects objects on both canvases', async ({ page, isMobile }) 
     });
     await expect(page.locator('.layer-entry.chosen')).toHaveCount(2);
     await page.keyboard.press('Escape');
+  }
+});
+
+test('split copies are linked and rotate view does not change the PNG', async ({ page }) => {
+  const split = page.getByLabel('Split mode');
+  await split.selectOption('horizontal');
+  await expect(page.locator('.stage > svg')).toHaveAttribute('viewBox', '0 0 284 48');
+  await rename(page, 'House Blend', 'FOLD');
+  await expect(page.locator('.linked')).toContainText('FOLD');
+  const proof = await preview(page);
+  const before = await proof.getAttribute('src');
+  expect(
+    await proof.evaluate((img: HTMLImageElement) => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+      let ink = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] !== pixels[pixels.length - i - 4]) return false;
+        if (!pixels[i]) ink++;
+      }
+      return ink > 200;
+    }),
+  ).toBe(true);
+  await button(page, 'Close').click();
+  await button(page, 'Rotate view').click();
+  await expect(split).toHaveValue('vertical');
+  await expect(page.locator('.paper')).toBeInViewport({ ratio: 0.99 });
+  expect(await (await preview(page)).getAttribute('src')).toEqual(before);
+  await button(page, 'Close').click();
+  await split.selectOption('horizontal');
+  await expect(page.locator('.stage > svg')).toHaveAttribute('viewBox', '0 0 142 96');
+  await split.selectOption('');
+  await expect(page.locator('.linked')).toHaveCount(0);
+});
+
+test('layer grouping, locking, spacing and drag reorder', async ({ page, isMobile }) => {
+  if (isMobile) await button(page, 'Layers').click();
+  await button(page, 'Select all').click();
+  await page.getByTitle('Distribute horizontally').click();
+  await button(page, 'Group (3)').click();
+  await expect(page.locator('.layer-entry')).toHaveCount(1);
+  await button(page, 'Ungroup (3)').click();
+  await button(page, 'Clear').click();
+  await button(page, 'Lock Coffee').click();
+  await button(page, 'Select all').click();
+  await expect(page.locator('.layer-entry.chosen')).toHaveCount(2);
+  await button(page, 'Clear').click();
+  await button(page, 'Unlock Coffee').click();
+  if (!isMobile) {
+    await page.locator('.grip').last().dragTo(page.locator('.layer-entry').first());
+    await expect(page.locator('.layer-entry').first()).toContainText('Coffee');
   }
 });

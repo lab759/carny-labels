@@ -7,14 +7,17 @@ import {
   AlignStartHorizontal,
   AlignCenterHorizontal,
   AlignEndHorizontal,
+  AlignHorizontalSpaceBetween,
+  AlignVerticalSpaceBetween,
   ArrowUpToLine,
   ArrowDownToLine,
   ArrowUp,
   ArrowDown,
 } from '@lucide/vue';
-import { align, layerOrder, rotatedBox } from './arrange';
+import { align, layerOrder, rotatedBox, distribute, units, enclosingBox } from './arrange';
+import { toLocal } from './split';
 import { width, height } from './labels';
-const props = defineProps(['items', 'selection', 'w', 'h']);
+const props = defineProps(['items', 'selection', 'w', 'h', 'turn']);
 const emit = defineEmits(['align', 'order']);
 const target = ref('selection');
 const axes = [
@@ -35,6 +38,8 @@ const axes = [
     ],
   ],
 ];
+const layers = computed(() => units(props.items));
+const selected = computed(() => layers.value.filter((group) => props.selection.includes(group[0])));
 const orders = computed(() =>
   [
     [ArrowUpToLine, 'Bring to front', 1, true],
@@ -42,27 +47,48 @@ const orders = computed(() =>
     [ArrowDown, 'Move down', -1, false],
     [ArrowDownToLine, 'Send to back', -1, true],
   ].map(([icon, title, d, extreme]) => {
-    const order = layerOrder(props.items.length, props.selection, d, extreme);
+    const indices = layers.value
+      .map((group, i) => (selected.value.includes(group) ? i : -1))
+      .filter((i) => i >= 0);
+    const order = layerOrder(layers.value.length, indices, d, extreme).flatMap(
+      (i) => layers.value[i],
+    );
     return { icon, title, order, disabled: order.every((index, i) => index === i) };
   }),
 );
-function arrange(axis, edge) {
-  const boxes = props.selection.map((i) => {
-    const o = props.items[i];
-    return rotatedBox({ x: o.x, y: o.y, width: width(o), height: height(o) }, o.angle);
-  });
+function arrange(screenAxis, edge) {
+  const [dx, dy] = toLocal(screenAxis === 'x' ? 1 : 0, screenAxis === 'y' ? 1 : 0, props.turn);
+  const axis = dx ? 'x' : 'y';
+  if (edge !== null) edge *= dx || dy;
+  const boxes = selected.value.map((group) =>
+    enclosingBox(
+      group.map((i) => {
+        const o = props.items[i];
+        return rotatedBox({ x: o.x, y: o.y, width: width(o), height: height(o) }, o.angle);
+      }),
+    ),
+  );
   const label =
     boxes.length === 1 || target.value === 'label'
       ? { x: props.w / 2, y: props.h / 2, width: props.w, height: props.h }
       : undefined;
-  emit('align', axis, align(boxes, axis, edge, label));
+  const positions = edge === null ? distribute(boxes, axis) : align(boxes, axis, edge, label);
+  const offsets = new Map();
+  selected.value.forEach((group, n) =>
+    group.forEach((i) => offsets.set(i, positions[n] - boxes[n][axis])),
+  );
+  emit(
+    'align',
+    axis,
+    props.selection.map((i) => props.items[i][axis] + offsets.get(i)),
+  );
 }
 </script>
 <template>
   <section class="arrange">
     <div class="row">
       <strong>Align</strong
-      ><select v-if="selection.length > 1" v-model="target" aria-label="Align to">
+      ><select v-if="selected.length > 1" v-model="target" aria-label="Align to">
         <option value="selection">Selection</option>
         <option value="label">Group to label</option></select
       ><small v-else>To label</small>
@@ -77,6 +103,16 @@ function arrange(axis, edge) {
           @click="arrange(axis, i - 1)"
         >
           <component :is="icon" />
+        </button>
+      </div>
+    </div>
+    <div v-if="selected.length >= 3" class="row">
+      <strong>Distribute</strong>
+      <div>
+        <button title="Distribute horizontally" @click="arrange('x', null)">
+          <AlignHorizontalSpaceBetween /></button
+        ><button title="Distribute vertically" @click="arrange('y', null)">
+          <AlignVerticalSpaceBetween />
         </button>
       </div>
     </div>

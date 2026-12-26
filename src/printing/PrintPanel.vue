@@ -6,7 +6,11 @@ import { parseConfig, parsePrinterStatus } from '../core/PrinterStatus';
 import { configQuery, decodeJob, encodeJob, profiles, statusQuery, type Device } from './pipeline';
 import { sendBatch, MAX_LABELS } from './batch';
 
-const props = defineProps<{ device: Device; render: () => Promise<HTMLCanvasElement[]> }>();
+const props = defineProps<{
+  device: Device;
+  split?: import('../editor/split').Split;
+  render: () => Promise<HTMLCanvasElement[]>;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const modal = ref<HTMLDialogElement>();
 const profile = profiles[props.device];
@@ -24,6 +28,7 @@ const valid = computed(
   () => Number.isInteger(copies.value) && copies.value > 0 && total.value <= MAX_LABELS,
 );
 const options = () => ({
+  split: props.split,
   density: density.value,
   dither: dither.value,
   threshold: dither.value ? 128 : 200,

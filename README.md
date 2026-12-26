@@ -35,3 +35,11 @@ pnpm standalone                        # optional dist/standalone.html, after bu
 ```
 
 See [the implementation plan](plans/implementation.md) for milestones and outstanding acceptance checks. The production build targets GitHub Pages at `/carny-labels/`.
+
+## Fold-over labels and arranging
+
+Choose **Horizontal** or **Vertical** next to the printer to split the label. Edit the white half: the tinted half repeats it rotated 180° around the label center. The tint and dashed fold line never print. Turning split on resizes the layout, so check the new type size and scan any codes before running a batch.
+
+**Rotate view** beside the zoom controls turns the workspace 90° without changing output orientation. New items face you. For an existing element, change its Angle to rotate it on the print itself.
+
+Use the layer grips to change stacking order, and the padlock to keep a layer out of selection. **Group** combines selected layers for positioning; **Ungroup** restores access to individual objects. Choose three or more layers to distribute equal horizontal or vertical gaps.

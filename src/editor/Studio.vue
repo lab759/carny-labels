@@ -14,7 +14,9 @@ import {
   Maximize2,
   Trash2,
   Copy,
-  Layers,
+  Group,
+  Ungroup,
+  RotateCw,
   SlidersHorizontal,
   X,
   Check,
@@ -25,11 +27,13 @@ import {
   Table2,
   Square,
   Circle,
-  Image as ImageIcon,
 } from '@lucide/vue';
 import logo from '../assets/carnylabels.png';
 import { templates, make, icons, borders, shapes } from './labels';
 import Art from './Art.vue';
+import LayerList from './Layers.vue';
+import { panel, resizePanel, toLocal, viewSplit } from './split';
+import { units } from './arrange';
 import Arrange from './Arrange.vue';
 import Stage from './Stage.vue';
 import Border from './Border.vue';
@@ -51,7 +55,8 @@ function openPanel(name) {
   modal.value = name;
 }
 function insert(asset) {
-  add({ ...asset, size: Math.min(w.value * 0.75, h.value * 0.74 * asset.aspect) });
+  const [width, height] = turn.value % 2 ? [h.value, w.value] : [w.value, h.value];
+  add({ ...asset, size: Math.min(width * 0.75, height * 0.74 * asset.aspect) });
   modal.value = '';
 }
 function restore(label) {
@@ -88,8 +93,10 @@ const engines = ['Fabric', 'SVG'],
   engine = ref('SVG'),
   device = ref('P21'),
   portrait = computed(() => device.value === 'PM220'),
-  w = computed(() => profiles[device.value].width),
-  h = computed(() => profiles[device.value].height);
+  full = computed(() => profiles[device.value]),
+  side = computed(() => panel(full.value.width, full.value.height, doc.value.split)),
+  w = computed(() => side.value.width),
+  h = computed(() => side.value.height);
 const library = ['Templates', 'Icons', 'Borders'],
   tabs = [LayoutTemplate, Smile, Frame],
   tab = ref(0),
@@ -104,12 +111,30 @@ const designs = ref({ P21: make(0, false), PM220: make(1, true) }),
   textInput = ref(),
   area = ref(),
   mag = ref(1);
+const turn = ref(0);
+const view = computed(() =>
+  turn.value % 2 ? { width: full.value.height, height: full.value.width } : full.value,
+);
+const editableSide = computed(
+  () =>
+    (doc.value.split === 'horizontal'
+      ? ['top', 'right', 'bottom', 'left']
+      : ['left', 'top', 'right', 'bottom'])[turn.value],
+);
+function rotateView() {
+  turn.value = (turn.value + 1) % 4;
+  resetZoom();
+}
 const { width: aw, height: ah } = useElementSize(area);
 const zoom = computed(
   () =>
     Math.max(
       0.1,
-      Math.min((aw.value - (mobile.value ? 36 : 78)) / w.value, (ah.value - 100) / h.value, 3.8),
+      Math.min(
+        (aw.value - (mobile.value ? 36 : 78)) / view.value.width,
+        (ah.value - 100) / view.value.height,
+        3.8,
+      ),
     ) * mag.value,
 );
 const snapshot = () => JSON.stringify([device.value, designs.value]);
@@ -138,21 +163,55 @@ function step(d) {
   rows.value = [];
   persist();
 }
+const groups = computed(() => units(doc.value.items));
+const members = (i) => groups.value.find((group) => group.includes(i)) ?? [];
+const selectedGroups = computed(() =>
+  groups.value.filter((group) => selection.value.includes(group[0])),
+);
 function toggle(i) {
+  if (doc.value.items[i]?.locked) return;
+  const unit = members(i);
   selection.value = selection.value.includes(i)
-    ? selection.value.filter((n) => n !== i)
-    : [...selection.value, i];
+    ? selection.value.filter((n) => !unit.includes(n))
+    : [...selection.value, ...unit];
 }
 function selectAll() {
-  selection.value = doc.value.items.map((_, i) => i);
+  selection.value = doc.value.items.flatMap((o, i) => (o.locked ? [] : [i]));
 }
 function pick(i, event) {
+  if (doc.value.items[i]?.locked) return;
   if (i >= 0 && (event?.shiftKey || event?.metaKey || event?.ctrlKey)) {
     toggle(i);
     return;
   }
-  selection.value = i < 0 ? [] : [i];
+  selection.value = members(i);
   if (i < 0) sheet.value = '';
+}
+function lock(indices) {
+  const locked = !doc.value.items[indices[0]].locked;
+  for (const i of indices) doc.value.items[i].locked = locked;
+  selection.value = selection.value.filter((i) => !indices.includes(i));
+  commit();
+}
+function groupSelection() {
+  const items = doc.value.items;
+  if (selectedGroups.value.length === 1) {
+    for (const i of selection.value) delete items[i].group;
+    commit();
+    return;
+  }
+  const id = 1 + Math.max(0, ...items.map((o) => o.group ?? 0));
+  const chosen = [...selection.value].sort((a, b) => a - b);
+  chosen.forEach((i) => (items[i].group = id));
+  const order = items.map((_, i) => i).filter((i) => !chosen.includes(i));
+  order.splice(chosen.at(-1) + 1 - chosen.length, 0, ...chosen);
+  reorder(order);
+}
+function split(mode) {
+  resizePanel(doc.value.items, full.value.width, full.value.height, doc.value.split, mode);
+  doc.value.split = mode;
+  pick(-1);
+  commit();
 }
 function setPrinter(e) {
   rows.value = [];
@@ -163,14 +222,14 @@ function setPrinter(e) {
 }
 function apply(i) {
   rows.value = [];
+  const mode = doc.value.split;
   designs.value[device.value] = i < 0 ? { border: 0, items: [] } : make(i, portrait.value);
-  pick(-1);
-  commit();
+  split(mode);
 }
 const round = (v) => Math.round(v * 10) / 10;
 function change(i, patch) {
   const o = doc.value.items[i];
-  if (!o) return;
+  if (!o || o.locked) return;
   for (const [key, val] of Object.entries(patch)) {
     const limit = { size: [1, 512], x: [0, w.value], y: [0, h.value], angle: [-359, 359] }[key];
     o[key] = limit ? round(Math.max(limit[0], Math.min(limit[1], Number(val) || 0))) : val;
@@ -181,7 +240,14 @@ function update(patch) {
   commit();
 }
 function add(o) {
-  pick(doc.value.items.push({ x: w.value / 2, y: h.value / 2, angle: 0, ...o }) - 1);
+  pick(
+    doc.value.items.push({
+      x: w.value / 2,
+      y: h.value / 2,
+      angle: (360 - turn.value * 90) % 360,
+      ...o,
+    }) - 1,
+  );
   sheet.value = '';
   commit();
 }
@@ -222,7 +288,12 @@ function resetZoom() {
   nextTick(() => area.value?.scrollTo(0, 0));
 }
 function addText() {
-  add({ text: 'New text', size: 18, font: 'Arial', bold: true });
+  add({
+    text: 'New text',
+    size: Math.min(18, Math.floor((turn.value % 2 ? h.value : w.value) / 5)),
+    font: 'Arial',
+    bold: true,
+  });
   edit(sel.value);
 }
 function key(e) {
@@ -245,8 +316,11 @@ function key(e) {
       const n = e.shiftKey ? 5 : 1;
       shift(
         selection.value,
-        { ArrowLeft: -n, ArrowRight: n }[e.key] || 0,
-        { ArrowUp: -n, ArrowDown: n }[e.key] || 0,
+        ...toLocal(
+          { ArrowLeft: -n, ArrowRight: n }[e.key] || 0,
+          { ArrowUp: -n, ArrowDown: n }[e.key] || 0,
+          turn.value,
+        ),
       );
       commit();
     }
@@ -343,10 +417,20 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         <div class="bar">
           <label
             ><select aria-label="Printer" :value="device" @change="setPrinter">
-              <option value="P21">Nelko P21</option>
-              <option value="PM220">Nelko PM220</option>
+              <option value="P21">{{ mobile ? 'P21' : 'Nelko P21' }}</option>
+              <option value="PM220">{{ mobile ? 'PM220' : 'Nelko PM220' }}</option>
             </select></label
-          ><small>{{ portrait ? '30 × 40' : '40 × 14' }} mm</small><span class="grow" /><button
+          ><small class="stock">{{ portrait ? '30 × 40' : '40 × 14' }} mm</small
+          ><select
+            class="split-select"
+            aria-label="Split mode"
+            :value="viewSplit(doc.split, turn) || ''"
+            @change="split(viewSplit($event.target.value || undefined, turn))"
+          >
+            <option value="">Split: off</option>
+            <option value="horizontal">Horizontal</option>
+            <option value="vertical">Vertical</option></select
+          ><span class="grow" /><button
             v-if="mobile"
             title="My labels"
             @click="openPanel('library')"
@@ -363,28 +447,57 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           </div>
         </div>
         <div class="workspace" ref="area" @pointerdown.self="pick(-1)">
-          <div class="paper m-auto">
-            <Stage
-              :key="engine + device"
-              :doc
-              :w
-              :h
-              :zoom
-              :engine
-              :sel
-              :selection
-              @shift="shift"
-              @select="pick"
-              @edit="edit"
-              @change="change"
-              @commit="commit"
-            />
-            <div class="size">{{ w }} × {{ h }} dots</div>
+          <div
+            class="paper m-auto"
+            :style="{ width: view.width * zoom + 'px', height: view.height * zoom + 'px' }"
+          >
+            <div
+              class="sheet-view"
+              :class="doc.split"
+              :style="{
+                width: full.width * zoom + 'px',
+                height: full.height * zoom + 'px',
+                transform: `translate(-50%,-50%) rotate(${turn * 90}deg)`,
+              }"
+            >
+              <Stage
+                :key="engine + device + doc.split + turn"
+                :turn
+                :doc
+                :w
+                :h
+                :zoom
+                :engine
+                :sel
+                :selection
+                @shift="shift"
+                @select="pick"
+                @edit="edit"
+                @change="change"
+                @commit="commit"
+              />
+              <Art
+                v-if="doc.split"
+                class="linked"
+                :doc
+                :w
+                :h
+                :style="{ width: w * zoom + 'px', height: h * zoom + 'px' }"
+              />
+              <div v-if="doc.split" class="fold" />
+            </div>
+            <div class="size">
+              {{ full.width }} × {{ full.height }} dots
+              <template v-if="doc.split"> · Edit {{ editableSide }} · 180° copy</template>
+            </div>
           </div>
         </div>
         <div class="foot">
           <small v-show="!compact">{{ saved }}</small>
           <div class="zoomer">
+            <button title="Rotate view" aria-label="Rotate view" @click="rotateView">
+              <RotateCw />{{ turn * 90 }}°
+            </button>
             <button title="Zoom out" @click="mag = Math.max(0.5, mag - 0.25)"><Minus /></button
             ><button title="Fit to screen" @click="resetZoom">
               <Maximize2 />{{ Math.round(mag * 100) }}%</button
@@ -468,7 +581,11 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           </div>
         </template>
         <div v-else-if="selection.length" class="row">
-          <strong>{{ selection.length }} selected</strong
+          <button class="group-tool" @click="groupSelection">
+            <component :is="selectedGroups.length === 1 ? Ungroup : Group" />{{
+              selectedGroups.length === 1 ? 'Ungroup' : 'Group'
+            }}
+            ({{ selection.length }})</button
           ><button title="Delete selection" @click="remove"><Trash2 /></button>
         </div>
         <div class="hint" v-else>
@@ -478,68 +595,35 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         <Arrange
           v-if="selection.length"
           :items="doc.items"
+          :turn
           :selection
           :w
           :h
           @order="reorder"
           @align="arrange"
         />
-        <section class="layers">
-          <div class="row">
-            <h3><Layers />Layers</h3>
-            <button
-              v-if="doc.items.length"
-              @click="selection.length === doc.items.length ? (selection = []) : selectAll()"
-            >
-              {{ selection.length === doc.items.length ? 'Clear' : 'Select all' }}
-            </button>
-          </div>
-          <small v-if="doc.items.length > 1">{{
-            compact ? 'Tick layers to select together.' : 'Shift-click or tick multiple layers.'
-          }}</small>
-          <div
-            class="layer-entry"
-            v-for="i of doc.items.map((_, i) => i).reverse()"
-            :key="i"
-            :class="{ chosen: selection.includes(i) }"
-          >
-            <input
-              type="checkbox"
-              :aria-label="'Select layer ' + (i + 1)"
-              :checked="selection.includes(i)"
-              @change="toggle(i)"
-            />
-            <button @click="pick(i, $event)">
-              <component
-                :is="
-                  icons[doc.items[i].icon] ||
-                  shapeIcons[doc.items[i].shape] ||
-                  (doc.items[i].src ? ImageIcon : Type)
-                "
-              /><span>{{
-                doc.items[i].icon ||
-                doc.items[i].name ||
-                doc.items[i].shape ||
-                doc.items[i].text ||
-                'Empty text'
-              }}</span>
-            </button>
-          </div>
-          <button
-            @click="
-              tab = 2;
-              sheet = 'lib';
-            "
-          >
-            <Frame />{{ borders[doc.border] }} border
-          </button>
-        </section>
+        <LayerList
+          :doc
+          :selection
+          :compact
+          @select="pick"
+          @toggle="toggle"
+          @all="selectAll"
+          @clear="selection = []"
+          @lock="lock"
+          @order="reorder"
+          @border="
+            tab = 2;
+            sheet = 'lib';
+          "
+        />
       </aside>
     </main>
   </div>
   <PrintPanel
     v-if="modal === 'print'"
     :device
+    :split="doc.split"
     :render="() => renderJobs(doc, device, rows)"
     @close="modal = ''"
   />
