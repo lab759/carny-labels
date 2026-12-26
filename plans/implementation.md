@@ -47,3 +47,6 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 - Desktop first: mobile uses tap/drag, sheets, fit and zoom buttons, and scroll when enlarged. Dedicated pinch zoom and two-finger pan remain follow-ups. Check usability with a real phone and keyboard, not just Chromium emulation.
 - Hardware: on each printer, select the matching serial port. Check status and configuration, then a single asymmetric label with marks near all four edges. Compare against the proof for cropping, orientation, mirroring, density and feed. Scan printed QR and barcodes. Only then try copies, sequences, cancellation, out-of-paper and reconnect.
 - Check installation from HTTPS on actual target devices. Browser support is capability-detected; no claim of native mobile printer compatibility.
+
+## Resource policy
+Run targeted tests during iteration; reserve full browser runs for integration checkpoints. Vitest and Playwright default to one worker each. Run suites sequentially.

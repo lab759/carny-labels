@@ -7,7 +7,7 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "test": "vitest run src",
+    "test": "vitest run src --maxWorkers=1",
     "test:e2e": "playwright test",
     "dev": "vite --host",
     "build": "run-p type-check \"build-only {@}\" --",
