@@ -109,3 +109,14 @@ export function parsePrinterStatus(data: Uint8Array): PrinterStatus | null {
     dataUnknown7: data[14] ?? 0,
   };
 }
+
+export function parseConfig(data: Uint8Array) {
+  if (data.length < 17 || new TextDecoder().decode(data.subarray(0, 6)) !== 'CONFIG') return null;
+  return {
+    dpi: data[8]!,
+    hardware: data.slice(9, 12).join('.'),
+    firmware: data.slice(12, 15).join('.'),
+    timeout: data[15]!,
+    beep: data[16]!,
+  };
+}

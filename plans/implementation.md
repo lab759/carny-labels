@@ -2,10 +2,10 @@
 
 Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable without printer access. Web Serial for Nelko P21 and PM220 only. No assumptions about Bluetooth transports. Template-led, freeform editing always available.
 
-## 1. Printing foundation — in progress
+## 1. Printing foundation — software tested
 - [x] Update supported dependencies (`65224ad`)
-- [ ] Extract printer profiles, bitmap pipeline, virtual printer, status and serial lifecycle
-- [ ] Automated tests for printer output, errors, edge pixels and rotation
+- [x] Extract printer profiles, bitmap pipeline, virtual printer, status and serial lifecycle
+- [x] Automated tests for printer output, errors, edge pixels and rotation
 - [ ] Verify on both physical devices (requires hardware)
 
 ## 2. Document and editor — in progress
@@ -14,9 +14,9 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 - [ ] Decide default after user testing; avoid locking saved labels to either renderer
 
 ## 3. Responsive workspace — in progress
-- [ ] Desktop library, workspace, properties and layers
-- [ ] Mobile sheets, zoom, touch tools and viewports tested in Chromium
-- [ ] Printer selection and accurate preview
+- [x] Desktop library, workspace, properties and layers
+- [x] Mobile sheets, zoom, touch tools and viewports tested in Chromium
+- [x] Printer selection and accurate preview
 
 ## 4. Label tools — in progress
 - [ ] Templates, text formatting, icons, borders, shapes, alignment, snapping
@@ -33,3 +33,6 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 - [ ] Browser checks on desktop and phone widths, both editors, export and print preview
 - [ ] Pi Roam preview updated (embedded storage/serial may be restricted)
 - [ ] User acceptance including physical print samples, mobile touch and offline install
+
+## Checkpoints
+- Initial integration: 26 unit tests and 8 Chromium tests passed. Dragging, undo/redo, editing and switching printers worked at desktop and mobile widths. Decoded PNG proof checked visually. Hardware not attached.

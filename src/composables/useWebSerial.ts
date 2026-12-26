@@ -1,105 +1,103 @@
-import { ref } from 'vue';
+import { onScopeDispose, ref } from 'vue';
 
-export type WebSerialConfig = {
-  port: SerialPort;
-};
-
-export function useWebSerial(callback: (data: Uint8Array<ArrayBufferLike>) => void) {
-  let port: SerialPort | null = null;
-  let outputStream: WritableStream<Uint8Array> | null = null;
-  let rawReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-
-  const encoder = new TextEncoder();
-
+export type WebSerialConfig = { port: SerialPort };
+export function useWebSerial(callback: (data: Uint8Array) => void) {
   const connected = ref(false);
-  const isSupported = ref(false);
+  const isSupported = ref(typeof navigator !== 'undefined' && !!navigator.serial);
+  let active: SerialPort | null = null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let writing: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let opening = false;
+  let generation = 0;
+  const disconnected = () => {
+    void close().catch(() => {});
+  };
+  onScopeDispose(disconnected);
 
-  if ('serial' in navigator) {
-    isSupported.value = true;
-    navigator.serial.addEventListener('disconnect', (e) => {
-      if (e.target === port) {
-        connected.value = false;
-        void close();
-      }
-    });
-  }
-
-  return { open, close, getPorts, writeToStream, write, connected, isSupported };
-
-  async function open(config?: WebSerialConfig): Promise<boolean> {
-    const autoConnectPort = config?.port;
+  async function open(config?: WebSerialConfig) {
     if (!isSupported.value) return false;
     if (connected.value) return true;
+    if (opening || closing) throw new Error('Connection is busy');
+    opening = true;
+    const version = ++generation;
     try {
-      port = autoConnectPort ?? (await navigator.serial.requestPort());
-    } catch (e) {
-      console.error('Web Serial port request error:', e);
-      throw e;
-    }
-
-    await port.open({
-      baudRate: 115200,
-    });
-
-    if (!port.writable) return false;
-    outputStream = port.writable;
-
-    if (!port.readable) return false;
-    rawReader = port.readable.getReader();
-    connected.value = true;
-    void readLoop();
-    return true;
-  }
-
-  async function close() {
-    await rawReader?.cancel();
-    rawReader = null;
-
-    await outputStream?.getWriter().close();
-    outputStream = null;
-
-    await port?.close();
-    port = null;
-
-    connected.value = false;
-  }
-
-  async function writeToStream(...lines: Array<string>) {
-    const writer = outputStream?.getWriter();
-    if (!writer) return;
-    for (const line of lines) {
-      await writer.write(encoder.encode(line));
-    }
-    writer.releaseLock();
-  }
-
-  async function write(data: Uint8Array<ArrayBufferLike>) {
-    const writer = outputStream?.getWriter();
-    if (!writer) return;
-    await writer.write(data);
-    writer.releaseLock();
-  }
-
-  async function readLoop() {
-    try {
-      while (rawReader) {
-        const { value, done } = await rawReader.read();
-        if (value) {
-          callback(value);
-        }
-        if (done) {
-          break;
-        }
+      const port = config?.port ?? (await navigator.serial.requestPort());
+      if (version !== generation) return false;
+      await port.open({ baudRate: 115200 });
+      try {
+        if (version !== generation || !port.writable || !port.readable)
+          throw new Error('Serial port unavailable');
+        reader = port.readable.getReader();
+      } catch (error) {
+        await port.close();
+        throw error;
       }
-    } catch (error) {
-      console.error('Read loop error:', error);
+      active = port;
+      port.addEventListener('disconnect', disconnected);
+      connected.value = true;
+      void readLoop(reader);
+      return true;
     } finally {
-      rawReader?.releaseLock();
+      opening = false;
     }
   }
-
-  async function getPorts(): Promise<SerialPort[]> {
-    if (!isSupported.value) return [];
-    return await navigator.serial.getPorts();
+  async function readLoop(stream: ReadableStreamDefaultReader<Uint8Array>) {
+    try {
+      while (connected.value) {
+        const { done, value } = await stream.read();
+        if (done) break;
+        if (connected.value) callback(value);
+      }
+    } catch {
+      /* cancellation or device removal */
+    } finally {
+      stream.releaseLock();
+      if (stream === reader) disconnected();
+    }
   }
+  function close() {
+    generation++;
+    if (closing) return closing;
+    const port = active;
+    if (!port) return Promise.resolve();
+    port.removeEventListener('disconnect', disconnected);
+    const stream = reader;
+    reader = undefined;
+    active = null;
+    connected.value = false;
+    closing = (async () => {
+      await stream?.cancel().catch(() => {});
+      await writing?.catch(() => {});
+      await port.close();
+    })().finally(() => {
+      closing = undefined;
+    });
+    return closing;
+  }
+  async function write(data: Uint8Array) {
+    if (!active?.writable) throw new Error('Printer disconnected');
+    if (writing) throw new Error('Write in progress');
+    const writer = active.writable.getWriter();
+    try {
+      writing = writer.write(data);
+      await writing;
+    } catch (error) {
+      disconnected();
+      throw error;
+    } finally {
+      writer.releaseLock();
+      writing = undefined;
+    }
+    if (!connected.value) throw new Error('Printer disconnected');
+  }
+  return {
+    open,
+    close,
+    write,
+    connected,
+    isSupported,
+    getPorts: async () => (isSupported.value ? navigator.serial.getPorts() : []),
+    writeToStream: (...lines: string[]) => write(new TextEncoder().encode(lines.join(''))),
+  };
 }

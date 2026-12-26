@@ -1,0 +1,109 @@
+import { convertToGreyscaleByLuminance, ditherWithAtkinson } from '../utils/image';
+
+// Design pixels are landscape/portrait as seen in the editor. Stock dimensions
+// are across the head × along the feed, including the non-printable margins.
+export const profiles = {
+  P21: {
+    width: 284,
+    height: 96,
+    stockWidth: 14,
+    stockLength: 40,
+    gap: 5,
+    mirror: 1,
+    direction: 1,
+    mode: 1,
+  },
+  PM220: {
+    width: 240,
+    height: 320,
+    stockWidth: 40,
+    stockLength: 30,
+    gap: 6,
+    mirror: 0,
+    direction: 1,
+    mode: 1,
+  },
+} as const;
+export type Device = keyof typeof profiles;
+export interface Raster {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+export interface PrintOptions {
+  density: number;
+  threshold: number;
+  dither: boolean;
+}
+const encoder = new TextEncoder();
+export const statusQuery = encoder.encode('\x1b!o\r\n');
+export const configQuery = encoder.encode('CONFIG?\r\n');
+const trailer = encoder.encode('\r\nPRINT 1\r\n');
+
+function header(device: Device, density: number) {
+  if (!Number.isInteger(density) || density < 0 || density > 15)
+    throw new Error('Density must be 0–15');
+  const p = profiles[device];
+  return encoder.encode(
+    `\x1b!o\r\nSIZE ${p.stockWidth} mm,${p.stockLength} mm\r\nGAP ${p.gap} mm, 0 mm\r\nDIRECTION ${p.direction},${p.mirror}\r\nDENSITY ${density}\r\nCLS\r\nBITMAP 0,0,${Math.ceil(p.height / 8)},${p.width},${p.mode},`,
+  );
+}
+
+export function encodeJob(
+  device: Device,
+  image: Raster,
+  { density = 10, threshold = 200, dither = false }: Partial<PrintOptions> = {},
+) {
+  const { width, height } = profiles[device];
+  if (image.width !== width || image.height !== height || image.data.length !== width * height * 4)
+    throw new Error(`${device} requires ${width} × ${height} pixels`);
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 255)
+    throw new Error('Threshold must be 1–255');
+  const prefix = header(device, density);
+  const data = convertToGreyscaleByLuminance(new Uint8ClampedArray(image.data));
+  if (dither) ditherWithAtkinson(data, width, false, threshold);
+  const stride = Math.ceil(height / 8);
+  const result = new Uint8Array(prefix.length + stride * width + trailer.length).fill(255);
+  result.set(prefix);
+  // Rotate counter-clockwise. Paper is one, ink zero, most significant bit first.
+  for (let y = 0; y < width; y++)
+    for (let x = 0; x < height; x++) {
+      if (data[4 * (x * width + width - 1 - y)]! < threshold) {
+        const i = prefix.length + y * stride + (x >> 3);
+        result[i] = result[i]! & ~(128 >> (x % 8));
+      }
+    }
+  result.set(trailer, result.length - trailer.length);
+  return result;
+}
+
+// Virtual printer: consume the binary command by length, never split pixel
+// bytes on CRLF. Return the print in editor orientation for inspection.
+export function decodeJob(bytes: Uint8Array) {
+  const match =
+    /^SIZE (\d+) mm,(\d+) mm\r\nGAP (\d+) mm, 0 mm\r\nDIRECTION (\d),(\d)\r\nDENSITY (\d+)\r\nCLS\r\nBITMAP 0,0,(\d+),(\d+),(\d),/.exec(
+      new TextDecoder('latin1').decode(bytes.subarray(statusQuery.length, 160)),
+    );
+  if (!match) throw new Error('Invalid printer commands');
+  const device: Device = match[1] === '14' ? 'P21' : 'PM220';
+  const density = Number(match[6]);
+  const prefix = header(device, density);
+  const stride = Number(match[7]),
+    rows = Number(match[8]);
+  const end = prefix.length + stride * rows;
+  if (
+    bytes.length !== end + trailer.length ||
+    !prefix.every((b, i) => bytes[i] === b) ||
+    !trailer.every((b, i) => bytes[end + i] === b)
+  )
+    throw new Error('Invalid print job');
+  const { width, height } = profiles[device];
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const b = bytes[prefix.length + (width - x - 1) * stride + Math.floor(y / 8)]!;
+      const i = (y * width + x) * 4;
+      if (!(b & (0x80 >> (y % 8)))) data[i] = data[i + 1] = data[i + 2] = 0;
+    }
+  return { device, density, width, height, data };
+}
