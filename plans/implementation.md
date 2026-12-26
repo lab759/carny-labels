@@ -8,31 +8,42 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 - [x] Automated tests for printer output, errors, edge pixels and rotation
 - [ ] Verify on both physical devices (requires hardware)
 
-## 2. Document and editor — in progress
-- [ ] Shared document, undo/redo, separate printer drafts, local autosave
-- [ ] Compare Fabric and native SVG on the same document, including text, icons, scaling and rotation
+## 2. Document and editor — awaiting renderer feedback
+- [x] Shared document, undo/redo, separate printer drafts, local autosave
+- [x] Compare Fabric and native SVG on the same document, including text, icons, scaling and rotation
 - [ ] Decide default after user testing; avoid locking saved labels to either renderer
 
-## 3. Responsive workspace — in progress
+## 3. Responsive workspace — browser tested
 - [x] Desktop library, workspace, properties and layers
 - [x] Mobile sheets, zoom, touch tools and viewports tested in Chromium
 - [x] Printer selection and accurate preview
 
-## 4. Label tools — in progress
-- [ ] Templates, text formatting, icons, borders, shapes, alignment, snapping
-- [ ] Images, SVG import, QR and barcode generation
-- [ ] Saved library, file import/export, multiple copies and print settings
+## 4. Label tools — first pass implemented
+- [x] Templates, text formatting, icons, borders, shapes, alignment, snapping
+- [x] Images, SVG import, QR and barcode generation
+- [x] Saved library, file import/export, multiple copies and print settings
 
-## 5. Advanced — in progress
-- [ ] Installable offline app
-- [ ] Template variables, CSV and numbering
-- [ ] Mobile serial capability check; no new printer models or native bridge in scope
+## 5. Advanced — software tested
+- [x] Installable offline app
+- [x] Template variables, CSV and numbering
+- [x] Mobile serial capability check; no new printer models or native bridge in scope
 
 ## Release gates
-- [ ] Frozen install, build, type-check, tests, lint, dependency audit
-- [ ] Browser checks on desktop and phone widths, both editors, export and print preview
-- [ ] Pi Roam preview updated (embedded storage/serial may be restricted)
+- [x] Frozen install, build, type-check, tests, lint, dependency audit
+- [x] Browser checks on desktop and phone widths, both editors, export and print preview
+- [x] Pi Roam preview updated (embedded storage/serial may be restricted)
 - [ ] User acceptance including physical print samples, mobile touch and offline install
 
 ## Checkpoints
 - Initial integration: 26 unit tests and 8 Chromium tests passed. Dragging, undo/redo, editing and switching printers worked at desktop and mobile widths. Decoded PNG proof checked visually. Hardware not attached.
+- Integrated offline build (`9a33b67`), Nelko pipeline (`3ce611d`), dual editor and tools (`30337aa`), and browser suite (`aa278d1`). The plan reflects the integrated branch, not each intermediate commit.
+- Final checks: 26 Vitest tests plus 18 Playwright tests passed (9 each at 1440 × 900 and 390 × 844). Tests include touch/mouse dragging, independent printer drafts, proof updates, local saves, imported rotations and sizes, QR and CSV proofs, and offline reload with barcode insertion. Static build, frozen install, lint and type-check succeeded. pnpm audit: no known vulnerabilities.
+- Pi Roam: Carny Labels widget v3, generated with `pnpm standalone`. Embedded storage depends on sandbox permissions; serial is disabled there. Test full browser features separately.
+
+## Decisions and next acceptance run
+
+- Fabric is the initial interaction mode, not the file format. Both modes use plain label elements in printer dots and the same SVG-to-bitmap pipeline. SVG is the print reference. Saved JSON is versioned; batch inputs stay in memory. No conversion to a physical-mm document or arbitrary stock sizes in this pass.
+- Try the coffee and herb templates. Move, resize and rotate an icon, edit the text, switch engines, and compare the handles and the print proof. Report which feels better before removing either engine.
+- Desktop first: mobile uses tap/drag, sheets, fit and zoom buttons, and scroll when enlarged. Dedicated pinch zoom and two-finger pan remain follow-ups. Check usability with a real phone and keyboard, not just Chromium emulation.
+- Hardware: on each printer, select the matching serial port. Check status and configuration, then a single asymmetric label with marks near all four edges. Compare against the proof for cropping, orientation, mirroring, density and feed. Scan printed QR and barcodes. Only then try copies, sequences, cancellation, out-of-paper and reconnect.
+- Check installation from HTTPS on actual target devices. Browser support is capability-detected; no claim of native mobile printer compatibility.

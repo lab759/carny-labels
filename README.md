@@ -1,7 +1,36 @@
 ![CarnyLabels Logo](./src/assets/carnylabels.png)
 
-# CarnyLabels
+# Carny Labels
 
-> An experimental web-based, open source label creator for Nelko P21 / PM220 label printers.
+Local-first label designer for **Nelko P21 and PM220** thermal printers. Use a template or a blank label, add text, icons, shapes, borders, images or codes, and inspect the monochrome output before printing. No account or server-side rendering required.
 
-- Requires webserial support. (e.g. all chrome-based browsers)
+## Try it
+
+- Use **Fabric** and **SVG** to compare interaction on the same document. Drag to move, use the handles or properties for size and rotation, and double-click text to focus the text field. On small screens tap **Edit**. Icons includes basic shapes; **Insert** accepts PNG, JPG, static SVG (rasterized on import), QR, Code 128, EAN-13 and UPC-A.
+- Change the printer to switch between independent drafts: P21 (40 × 14 mm, 284 × 96 dots in editor orientation) and PM220 (30 × 40 mm, 240 × 320 dots). These are the two supported stock presets, not arbitrary paper sizes. Undo/redo also works across templates. Arrow keys move a selection one dot (Shift: five); Delete removes it.
+- **My labels** saves copies locally or imports/exports editable versioned JSON. Drafts are autosaved in this browser using IndexedDB. Export a file before clearing site data or switching browsers. Embedded previews may only retain work for the session.
+- For a run, add `{{id}}` to text or choose **Numbered boxes**. Open **Batch** (on a phone, inside Templates), supply a value, sequence or CSV with matching headers. Preview each variant before sending. Batch values are temporary and not saved in the design. Limit: 100 labels including copies.
+- **Preview & print** decodes the bitmap commands into a virtual proof. Save the PNG without a printer. Verify readability of small text and codes; the printed result also depends on calibration, stock and density.
+
+## Direct printing
+
+Use the full app on HTTPS or localhost in a desktop browser with Web Serial, e.g. Chrome or Edge. Make the printer available as a serial port first, select the matching profile, then choose **Connect printer** in the print dialog. Web Serial access requires browser permission. The app opens the port at 115200 baud and disconnects on closing the dialog. Test **one** label before a batch. If a batch stops, inspect the output before retrying. The new pipeline still needs hardware acceptance on both printers.
+
+The hosted build includes an offline cache after a successful first load on a secure origin. Install using the browser's install action where supported. The single-file embedded preview does not install a service worker or connect to serial devices in an iframe.
+
+## Development
+
+Use Node 22.12+ (tested with Node 24) and pnpm 10.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev                              # /carny-labels/
+pnpm lint
+pnpm test                             # Vitest
+pnpm build                            # vue-tsc + production build
+pnpm exec playwright install chromium
+pnpm test:e2e                         # serves the production build on port 4188
+pnpm standalone                        # optional dist/standalone.html, after build
+```
+
+See [the implementation plan](plans/implementation.md) for milestones and outstanding acceptance checks. The production build targets GitHub Pages at `/carny-labels/`.
