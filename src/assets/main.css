@@ -598,3 +598,98 @@ select:focus-visible {
     }
   }
 }
+.studio {
+  .arrange {
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    font-size: 13px;
+  }
+  .arrange .row,
+  .layers .row {
+    margin-bottom: 5px;
+  }
+  .arrange select {
+    font-size: 12px;
+    padding: 6px;
+    max-width: 145px;
+  }
+  .align-grid,
+  .align-grid > div,
+  .order-grid,
+  .layer-entry {
+    display: flex;
+    align-items: center;
+  }
+  .align-grid {
+    gap: 6px;
+    margin: 6px 0 12px;
+  }
+  .align-grid > div {
+    flex: 1;
+    background: var(--paper);
+    border-radius: 8px;
+  }
+  .align-grid button,
+  .order-grid button {
+    flex: 1;
+    padding: 0;
+    gap: 3px;
+  }
+  .order-grid {
+    margin-top: 6px;
+    gap: 4px;
+  }
+  .order-grid button {
+    flex-direction: column;
+    background: var(--paper);
+    font-size: 11px;
+    padding: 6px 0;
+    text-transform: capitalize;
+  }
+  .layers {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+  .layers h3 {
+    margin: 0;
+  }
+  .layers .row button {
+    width: auto;
+    color: var(--teal);
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .layer-entry {
+    border-radius: 9px;
+    padding-left: 7px;
+    margin: 3px 0;
+  }
+  .layer-entry.chosen {
+    background: #dff3ee;
+    color: var(--teal);
+  }
+  .layer-entry button {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+  }
+  .layer-entry input {
+    margin: 0;
+    width: 17px;
+    height: 17px;
+    accent-color: var(--teal);
+    cursor: pointer;
+  }
+  .props:has(.layer-entry) .hint {
+    padding: 10px;
+  }
+  @media (max-width: 960px) {
+    .layer-entry input {
+      width: 22px;
+      height: 22px;
+    }
+    .props {
+      max-height: 76dvh;
+    }
+  }
+}

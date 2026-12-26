@@ -8,10 +8,10 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 - [x] Automated tests for printer output, errors, edge pixels and rotation
 - [ ] Verify on both physical devices (requires hardware)
 
-## 2. Document and editor — awaiting renderer feedback
+## 2. Document and editor — SVG preferred
 - [x] Shared document, undo/redo, separate printer drafts, local autosave
 - [x] Compare Fabric and native SVG on the same document, including text, icons, scaling and rotation
-- [ ] Decide default after user testing; avoid locking saved labels to either renderer
+- [x] SVG default after user feedback; keep Fabric switch and shared files
 
 ## 3. Responsive workspace — browser tested
 - [x] Desktop library, workspace, properties and layers
@@ -42,7 +42,7 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 
 ## Decisions and next acceptance run
 
-- Fabric is the initial interaction mode, not the file format. Both modes use plain label elements in printer dots and the same SVG-to-bitmap pipeline. SVG is the print reference. Saved JSON is versioned; batch inputs stay in memory. No conversion to a physical-mm document or arbitrary stock sizes in this pass.
+- SVG is the default interaction mode, not the file format. Both modes use plain label elements in printer dots and the same SVG-to-bitmap pipeline. SVG is the print reference. Saved JSON is versioned; batch inputs stay in memory. No conversion to a physical-mm document or arbitrary stock sizes in this pass.
 - Try the coffee and herb templates. Move, resize and rotate an icon, edit the text, switch engines, and compare the handles and the print proof. Report which feels better before removing either engine.
 - Desktop first: mobile uses tap/drag, sheets, fit and zoom buttons, and scroll when enlarged. Dedicated pinch zoom and two-finger pan remain follow-ups. Check usability with a real phone and keyboard, not just Chromium emulation.
 - Hardware: on each printer, select the matching serial port. Check status and configuration, then a single asymmetric label with marks near all four edges. Compare against the proof for cropping, orientation, mirroring, density and feed. Scan printed QR and barcodes. Only then try copies, sequences, cancellation, out-of-paper and reconnect.
@@ -50,3 +50,8 @@ Local branch `improve-carny-labels` only. No push. Desktop first; mobile usable 
 
 ## Resource policy
 Run targeted tests during iteration; reserve full browser runs for integration checkpoints. Vitest and Playwright default to one worker each. Run suites sequentially.
+
+## Follow-up — layer order and arranging
+- [x] Multi-select via canvas or Layers, select all, drag/nudge together and delete. Layer order: one step or all the way, preserving relative order.
+- [x] Align left, horizontal center, right, top, vertical center, bottom. Selection aligns individual objects against the selection bounds. Group to label preserves spacing and moves the whole selection. Dimensions use rotated element boxes, not the ink contour.
+- [x] Targeted checks: ordering/geometry unit tests, desktop Shift-click in both renderers, mobile/desktop checkbox selection, alignment, reordering and edit history. Single-worker runs only.

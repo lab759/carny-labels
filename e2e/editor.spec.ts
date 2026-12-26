@@ -33,10 +33,11 @@ async function checkFit(page: Page, width: number, height: number) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+  await expect(page.locator('.stage .hits')).toBeVisible();
 });
 
 test('layer edits survive engine switches, undo and redo', async ({ page }) => {
+  await button(page, 'Fabric').click();
   await rename(page, 'House Blend', 'Espresso');
   await button(page, 'SVG').click();
   const art = page.locator('.stage svg.art');
@@ -137,6 +138,7 @@ test('autosave, saved label and decoded proof reflect edits', async ({ page }) =
 });
 
 test('a QR code can be added and printed from either renderer', async ({ page }) => {
+  await button(page, 'Fabric').click();
   await page.getByTitle('Images, QR codes and barcodes').click();
   await button(page, 'QR code').click();
   await page.locator('textarea').fill('Coffee');
@@ -198,10 +200,59 @@ test('the installed shell and lazy insert panel load offline', async ({ page, co
   });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+  await expect(page.locator('.stage .hits')).toBeVisible();
   await page.getByTitle('Images, QR codes and barcodes').click();
   await button(page, 'Barcode').click();
   await page.getByPlaceholder('Enter a value').fill('COFFEE');
   await page.locator('dialog footer .primary').click();
   await expect(page.locator('.layers')).toContainText('Barcode');
+});
+
+test('arrange multiple layers and move the selection together', async ({ page, isMobile }) => {
+  if (isMobile) await button(page, 'Layers').click();
+  await page.getByLabel('Select layer 1').check();
+  await page.getByLabel('Select layer 2').check();
+  await button(page, 'Align top').click();
+  const selected = page.locator('.hit.selected');
+  await expect(selected).toHaveCount(2);
+  const [a, b] = await selected.evaluateAll((nodes) =>
+    nodes.map((el) => el.getBoundingClientRect().top),
+  );
+  expect(Math.abs(a - b)).toBeLessThan(1);
+  await button(page, 'Move up').click();
+  await expect(page.locator('.layer-entry').first()).toContainText('House Blend');
+  await button(page, 'Send to back').click();
+  await expect(page.locator('.layer-entry').last()).toContainText('Coffee');
+  await page.getByLabel('Align to', { exact: true }).selectOption('label');
+  await button(page, 'Center vertically').click();
+  const bounds = await selected.evaluateAll((nodes) =>
+    nodes.map((el) => el.getBoundingClientRect().toJSON()),
+  );
+  const art = (await page.locator('.stage').boundingBox())!;
+  expect(
+    Math.abs(
+      (Math.min(...bounds.map((r) => r.top)) + Math.max(...bounds.map((r) => r.bottom))) / 2 -
+        (art.y + art.height / 2),
+    ),
+  ).toBeLessThan(1);
+  await button(page, 'Select all').click();
+  await expect(selected).toHaveCount(3);
+  await button(page, 'Clear').click();
+  await expect(selected).toHaveCount(0);
+});
+
+test('shift-click selects objects on both canvases', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop keyboard shortcut');
+  for (const name of ['SVG', 'Fabric']) {
+    await button(page, name).click();
+    const stage = page.locator('.stage');
+    const box = (await stage.boundingBox())!;
+    await stage.click({ position: { x: (box.width * 47) / 284, y: box.height / 2 } });
+    await stage.click({
+      position: { x: (box.width * 174) / 284, y: (box.height * 39) / 96 },
+      modifiers: ['Shift'],
+    });
+    await expect(page.locator('.layer-entry.chosen')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+  }
 });

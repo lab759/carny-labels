@@ -4,8 +4,8 @@ import { Canvas, FabricImage, FabricText, Rect, Ellipse } from 'fabric';
 import { iconSvg, width, height } from './labels';
 import Art from './Art.vue';
 import Border from './Border.vue';
-const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel']);
-const emit = defineEmits(['select', 'change', 'edit', 'commit']);
+const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection']);
+const emit = defineEmits(['select', 'change', 'edit', 'commit', 'shift']);
 const el = ref(),
   root = ref();
 let c,
@@ -19,7 +19,7 @@ function scale() {
   c.setZoom(p.zoom);
   c.requestRenderAll();
 }
-function selection() {
+function syncFabricSelection() {
   if (!c || busy) return;
   busy = true;
   const item = c.item(p.sel);
@@ -86,7 +86,7 @@ async function draw() {
   c.clear();
   if (objects.length) c.add(...objects);
   busy = false;
-  selection();
+  syncFabricSelection();
 }
 const guides = ref({});
 function snap(n, center) {
@@ -132,14 +132,38 @@ onMounted(() => {
   });
 });
 watch(() => p.zoom, scale);
-watch(() => p.sel, selection);
+watch(() => p.sel, syncFabricSelection);
 watch(() => p.doc, draw, { deep: true });
 onUnmounted(() => {
   c?.dispose();
   c = null;
 });
+// Fabric owns single-object handles. Keep multi-select in document coordinates
+// rather than converting objects to Fabric ActiveSelection-relative positions.
+function fabricToggle(e) {
+  if (
+    !c ||
+    e.target !== c.upperCanvasEl ||
+    p.selection.length > 1 ||
+    !(e.shiftKey || e.ctrlKey || e.metaKey)
+  )
+    return;
+  e.stopPropagation();
+  e.preventDefault();
+  const i = index(c.findTarget(e).target);
+  if (i >= 0) emit('select', i, e);
+}
 function start(e, i, action) {
   if (e.button !== 0 || !e.isPrimary) return;
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    emit('select', i, e);
+    return;
+  }
+  if (p.selection.length > 1 && p.selection.includes(i)) {
+    drag = { group: [...p.selection], x: e.clientX, y: e.clientY };
+    root.value.setPointerCapture(e.pointerId);
+    return;
+  }
   emit('select', i);
   const o = p.doc.items[i];
   const r = root.value.getBoundingClientRect();
@@ -150,6 +174,12 @@ function start(e, i, action) {
 }
 function move(e) {
   if (!drag || !e.isPrimary) return;
+  if (drag.group) {
+    emit('shift', drag.group, (e.clientX - drag.x) / p.zoom, (e.clientY - drag.y) / p.zoom);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    return;
+  }
   const { i, action, o, dx, dy, r } = drag,
     z = p.zoom;
   const x = e.clientX - r.left - o.x * z,
@@ -178,6 +208,7 @@ function end(e) {
     ref="root"
     class="stage"
     :style="{ width: w * zoom + 'px', height: h * zoom + 'px' }"
+    @mousedown.capture="fabricToggle"
     @pointermove="move"
     @pointerup="end"
     @pointercancel="end"
@@ -186,31 +217,34 @@ function end(e) {
       ><svg class="art" :viewBox="`0 0 ${w} ${h}`"><Border :w :h :id="doc.border" /></svg
       ><canvas ref="el"
     /></template>
-    <template v-else
-      ><Art class="art" :doc :w :h />
-      <div class="hits" @pointerdown.self="emit('select', -1)">
-        <div
-          v-for="(o, i) of doc.items"
-          :key="i"
-          class="hit"
-          :class="{ selected: i === sel }"
-          :style="{
-            left: o.x * zoom + 'px',
-            top: o.y * zoom + 'px',
-            width: width(o) * zoom + 6 + 'px',
-            height: height(o) * zoom + 6 + 'px',
-            transform: `translate(-50%,-50%) rotate(${o.angle}deg)`,
-          }"
-          @pointerdown.stop="start($event, i, 'move')"
-          @dblclick="emit('edit', i)"
-        >
-          <template v-if="i === sel"
-            ><span v-for="k in 4" :key="k" @pointerdown.stop="start($event, i, 'scale')" /><span
-              class="rot"
-              @pointerdown.stop="start($event, i, 'rotate')"
-          /></template>
-        </div></div
-    ></template>
+    <Art v-else class="art" :doc :w :h />
+    <div
+      v-if="engine === 'SVG' || selection.length > 1"
+      class="hits"
+      @pointerdown.self="emit('select', -1)"
+    >
+      <div
+        v-for="(o, i) of doc.items"
+        :key="i"
+        class="hit"
+        :class="{ selected: selection.includes(i) }"
+        :style="{
+          left: o.x * zoom + 'px',
+          top: o.y * zoom + 'px',
+          width: width(o) * zoom + 6 + 'px',
+          height: height(o) * zoom + 6 + 'px',
+          transform: `translate(-50%,-50%) rotate(${o.angle}deg)`,
+        }"
+        @pointerdown.stop="start($event, i, 'move')"
+        @dblclick="emit('edit', i)"
+      >
+        <template v-if="i === sel"
+          ><span v-for="k in 4" :key="k" @pointerdown.stop="start($event, i, 'scale')" /><span
+            class="rot"
+            @pointerdown.stop="start($event, i, 'rotate')"
+        /></template>
+      </div>
+    </div>
     <div
       v-if="guides.x"
       class="absolute pointer-events-none inset-y-0 left-1/2 border-l border-dashed border-teal-500"

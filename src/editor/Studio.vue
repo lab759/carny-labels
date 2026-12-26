@@ -14,14 +14,10 @@ import {
   Maximize2,
   Trash2,
   Copy,
-  AlignHorizontalJustifyCenter,
-  AlignVerticalJustifyCenter,
   Layers,
   SlidersHorizontal,
   X,
   Check,
-  MoveUp,
-  MoveDown,
   MousePointer2,
   Bold,
   ImagePlus,
@@ -34,6 +30,7 @@ import {
 import logo from '../assets/carnylabels.png';
 import { templates, make, icons, borders, shapes } from './labels';
 import Art from './Art.vue';
+import Arrange from './Arrange.vue';
 import Stage from './Stage.vue';
 import Border from './Border.vue';
 import { profiles } from '../printing/pipeline';
@@ -88,7 +85,7 @@ onMounted(async () => {
   }
 });
 const engines = ['Fabric', 'SVG'],
-  engine = ref('Fabric'),
+  engine = ref('SVG'),
   device = ref('P21'),
   portrait = computed(() => device.value === 'PM220'),
   w = computed(() => profiles[device.value].width),
@@ -101,7 +98,8 @@ const library = ['Templates', 'Icons', 'Borders'],
   mobile = useMediaQuery('(max-width: 700px)');
 const designs = ref({ P21: make(0, false), PM220: make(1, true) }),
   doc = computed(() => designs.value[device.value]),
-  sel = ref(-1),
+  selection = ref([]),
+  sel = computed(() => (selection.value.length === 1 ? selection.value[0] : -1)),
   obj = computed(() => doc.value.items[sel.value]),
   textInput = ref(),
   area = ref(),
@@ -140,8 +138,20 @@ function step(d) {
   rows.value = [];
   persist();
 }
-function pick(i) {
-  sel.value = i;
+function toggle(i) {
+  selection.value = selection.value.includes(i)
+    ? selection.value.filter((n) => n !== i)
+    : [...selection.value, i];
+}
+function selectAll() {
+  selection.value = doc.value.items.map((_, i) => i);
+}
+function pick(i, event) {
+  if (i >= 0 && (event?.shiftKey || event?.metaKey || event?.ctrlKey)) {
+    toggle(i);
+    return;
+  }
+  selection.value = i < 0 ? [] : [i];
   if (i < 0) sheet.value = '';
 }
 function setPrinter(e) {
@@ -171,21 +181,35 @@ function update(patch) {
   commit();
 }
 function add(o) {
-  sel.value = doc.value.items.push({ x: w.value / 2, y: h.value / 2, angle: 0, ...o }) - 1;
+  pick(doc.value.items.push({ x: w.value / 2, y: h.value / 2, angle: 0, ...o }) - 1);
   sheet.value = '';
   commit();
 }
 function remove() {
-  if (!obj.value) return;
-  doc.value.items.splice(sel.value, 1);
+  if (!selection.value.length) return;
+  doc.value.items = doc.value.items.filter((_, i) => !selection.value.includes(i));
   pick(-1);
   commit();
 }
-function layer(d) {
-  const a = doc.value.items;
-  a.splice(sel.value + d, 0, a.splice(sel.value, 1)[0]);
-  sel.value += d;
+function reorder(order) {
+  doc.value.items = order.map((i) => doc.value.items[i]);
+  selection.value = selection.value.map((i) => order.indexOf(i));
   commit();
+}
+function arrange(axis, positions) {
+  selection.value.forEach((i, n) => change(i, { [axis]: positions[n] }));
+  commit();
+}
+function shift(indices, dx, dy) {
+  const items = indices.map((i) => doc.value.items[i]);
+  const xs = items.map((o) => o.x),
+    ys = items.map((o) => o.y);
+  dx = Math.max(-Math.min(...xs), Math.min(w.value - Math.max(...xs), dx));
+  dy = Math.max(-Math.min(...ys), Math.min(h.value - Math.max(...ys), dy));
+  indices.forEach((i) => {
+    const o = doc.value.items[i];
+    change(i, { x: o.x + dx, y: o.y + dy });
+  });
 }
 function edit(i) {
   if (i < 0) return;
@@ -207,19 +231,24 @@ function key(e) {
     pick(-1);
     return;
   }
-  if (/INPUT|SELECT/.test(e.target.tagName)) return;
+  if (/INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     step(e.shiftKey ? 1 : -1);
-  } else if (obj.value) {
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+    e.preventDefault();
+    selectAll();
+  } else if (selection.value.length) {
     if (['Backspace', 'Delete'].includes(e.key)) remove();
     if (e.key.startsWith('Arrow')) {
       e.preventDefault();
       const n = e.shiftKey ? 5 : 1;
-      update({
-        x: obj.value.x + ({ ArrowLeft: -n, ArrowRight: n }[e.key] || 0),
-        y: obj.value.y + ({ ArrowUp: -n, ArrowDown: n }[e.key] || 0),
-      });
+      shift(
+        selection.value,
+        { ArrowLeft: -n, ArrowRight: n }[e.key] || 0,
+        { ArrowUp: -n, ArrowDown: n }[e.key] || 0,
+      );
+      commit();
     }
   }
 }
@@ -343,6 +372,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               :zoom
               :engine
               :sel
+              :selection
+              @shift="shift"
               @select="pick"
               @edit="edit"
               @change="change"
@@ -374,8 +405,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           >
             <component :is="tabs[i]" />{{ name }}</button
           ><button @click="addText"><Type />Text</button
-          ><button :class="{ chosen: obj }" @click="sheet = 'properties'">
-            <SlidersHorizontal />{{ obj ? 'Edit' : 'Layers' }}
+          ><button :class="{ chosen: selection.length }" @click="sheet = 'properties'">
+            <SlidersHorizontal />{{ selection.length ? 'Edit' : 'Layers' }}
           </button>
         </div>
       </section>
@@ -435,36 +466,66 @@ onUnmounted(() => window.removeEventListener('keydown', key));
                 @change="update({ [k]: $event.target.value })"
             /></label>
           </div>
-          <div class="tools">
-            <button title="Center horizontally" @click="update({ x: w / 2 })">
-              <AlignHorizontalJustifyCenter /></button
-            ><button title="Center vertically" @click="update({ y: h / 2 })">
-              <AlignVerticalJustifyCenter /></button
-            ><button
-              title="Move forward"
-              :disabled="sel === doc.items.length - 1"
-              @click="layer(1)"
-            >
-              <MoveUp /></button
-            ><button title="Move backward" :disabled="!sel" @click="layer(-1)">
-              <MoveDown />
-            </button></div
-        ></template>
+        </template>
+        <div v-else-if="selection.length" class="row">
+          <strong>{{ selection.length }} selected</strong
+          ><button title="Delete selection" @click="remove"><Trash2 /></button>
+        </div>
         <div class="hint" v-else>
           <MousePointer2 /><strong>Select an element</strong>
           <p>Choose an item on the label or in Layers to edit its properties.</p>
         </div>
+        <Arrange
+          v-if="selection.length"
+          :items="doc.items"
+          :selection
+          :w
+          :h
+          @order="reorder"
+          @align="arrange"
+        />
         <section class="layers">
-          <h3><Layers />Layers</h3>
-          <button
-            v-for="(o, i) of [...doc.items].reverse()"
-            :class="{ chosen: sel === doc.items.length - i - 1 }"
-            @click="pick(doc.items.length - i - 1)"
+          <div class="row">
+            <h3><Layers />Layers</h3>
+            <button
+              v-if="doc.items.length"
+              @click="selection.length === doc.items.length ? (selection = []) : selectAll()"
+            >
+              {{ selection.length === doc.items.length ? 'Clear' : 'Select all' }}
+            </button>
+          </div>
+          <small v-if="doc.items.length > 1">{{
+            compact ? 'Tick layers to select together.' : 'Shift-click or tick multiple layers.'
+          }}</small>
+          <div
+            class="layer-entry"
+            v-for="i of doc.items.map((_, i) => i).reverse()"
+            :key="i"
+            :class="{ chosen: selection.includes(i) }"
           >
-            <component
-              :is="icons[o.icon] || shapeIcons[o.shape] || (o.src ? ImageIcon : Type)"
-            /><span>{{ o.icon || o.name || o.shape || o.text || 'Empty text' }}</span></button
-          ><button
+            <input
+              type="checkbox"
+              :aria-label="'Select layer ' + (i + 1)"
+              :checked="selection.includes(i)"
+              @change="toggle(i)"
+            />
+            <button @click="pick(i, $event)">
+              <component
+                :is="
+                  icons[doc.items[i].icon] ||
+                  shapeIcons[doc.items[i].shape] ||
+                  (doc.items[i].src ? ImageIcon : Type)
+                "
+              /><span>{{
+                doc.items[i].icon ||
+                doc.items[i].name ||
+                doc.items[i].shape ||
+                doc.items[i].text ||
+                'Empty text'
+              }}</span>
+            </button>
+          </div>
+          <button
             @click="
               tab = 2;
               sheet = 'lib';
