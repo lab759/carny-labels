@@ -37,10 +37,10 @@ try {
   });
   await page.goto(url);
   await page.getByText('Carny Labels', { exact: true }).first().click();
-  await expect(page.getByText(/Saving to Global/)).toBeVisible();
+  await expect(page.getByText(/Saved to My library/)).toBeVisible();
   await page.getByRole('button', { name: 'Equipment' }).click();
   await expect(page.locator('.studio')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Manage label' })).toBeVisible();
+  await expect(page.getByText('‹ My library')).toBeVisible();
   const station = await context.newPage();
   await station.addInitScript(() => {
     let input;
@@ -156,9 +156,22 @@ try {
   await expect(page.locator('dialog').getByText('Save PNG')).toBeVisible();
   await page.goBack();
   await expect(page.getByText(/Queued for print review · r2/)).toBeVisible();
-  await expect(page.getByRole('link', { name: /Equipment/ }).locator('img')).toBeVisible();
-  await page.getByRole('link', { name: 'Manage label' }).click();
-  await expect(page.getByText(/^Delete/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Equipment P21/ }).locator('img')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage label' })).toHaveCount(0);
+  await click(page, 'Organise');
+  await page.getByLabel('Label name', { exact: true }).fill('Switch test');
+  await page.getByLabel('Folder', { exact: true }).fill('Lab');
+  await click(page, 'Save changes');
+  await expect(page.getByText('Switch test', { exact: true })).toBeVisible();
+  await click(page, 'Duplicate');
+  await expect(page.getByText('Switch test copy', { exact: true })).toBeVisible();
+  await page.getByLabel('Search labels').fill('copy');
+  await click(page, 'Delete');
+  await click(page, 'Confirm delete');
+  await expect(page.getByText('Switch test copy', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Search labels').fill('');
+  await page.reload();
+  await expect(page.getByText('Switch test', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
   console.log('Home, Studio, live edits, queue, mobile preview and saved proof passed.');
 } finally {

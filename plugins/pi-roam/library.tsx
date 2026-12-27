@@ -1,9 +1,11 @@
-import { mayMake, PI_WORKSPACE, type WorkspaceId } from '@earendil-works/pi-roam/v1';
+import { PI_WORKSPACE, type WorkspaceId } from '@earendil-works/pi-roam/v1';
 import {
   type AppProps,
   homePath,
   HostedView,
   useAction,
+  useHeld,
+  useRolePlaces,
   useLinks,
   useMakeIn,
   useSelection,
@@ -13,7 +15,9 @@ import {
 } from '@earendil-works/pi-roam/v1/web';
 import type { HomeTileProps } from '@earendil-works/pi-roam/v1/web/home';
 import { useLayoutEffect, useState, useEffect, useMemo } from 'react';
-import { Label, LibraryApp, AllLabels, type LabelId } from './contract.ts';
+import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions';
+import { Editor } from './editor.tsx';
+import { Personal, Label, LibraryApp, AllLabels, type LabelId } from './contract.ts';
 import { design, serialize, templates, parseLabel } from './generated/core/index.ts';
 import { proof } from './generated/studio.js';
 export function Tile({ onTile }: HomeTileProps) {
@@ -124,18 +128,8 @@ export function ManageLabel({ workspace, id }: { workspace: WorkspaceId; id: Lab
 function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; name: string }) {
   const h = useThing(Label, workspace, id, ['snapshot']);
   const links = useLinks();
-  const make = useMakeIn();
-  const action = useAction();
   const s = h.kind === 'ready' ? h.held.data.snapshot : null;
   const p = s ? parseLabel(JSON.parse(s.source)) : undefined;
-  async function reuse() {
-    if (!p) return;
-    const source = serialize({ device: p.device, doc: p.doc });
-    const result = await action.run((ctx) =>
-      make(workspace, Label, { name: (name + ' copy').slice(0, 160), input: { source } }, ctx),
-    );
-    if (result.kind === 'done') links.open({ kind: 'thing', workspace, thing: result.value.thing });
-  }
   return (
     <>
       <a style={card} href={links.href({ kind: 'thing', workspace, thing: id })}>
@@ -147,16 +141,7 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
         </small>
       </a>
       <ManageLabel workspace={workspace} id={id} />
-      {p && (
-        <button
-          style={{ cursor: 'pointer', textDecoration: 'underline', fontSize: 12 }}
-          disabled={action.pending}
-          onClick={reuse}
-        >
-          Reuse without batch rows
-        </button>
-      )}
-      <div role="alert">{action.error}</div>
+      {s && <SaveCopy source={s.source} name={name} />}
     </>
   );
 }
@@ -167,12 +152,11 @@ function preference() {
     return 'P21';
   }
 }
-function Gallery({ workspace }: { workspace: WorkspaceId }) {
+function Gallery({ open }: { open: (id: string) => void }) {
   const [device, setDevice] = useState(preference);
-  const hold = useWorkspace(workspace, ['makes', 'info']);
-  const action = useAction();
-  const links = useLinks();
-  const make = useMakeIn();
+  const hold = useHeld(Personal, { id: '' }, []);
+  const write = hold.kind === 'ready' ? hold.held.can.write : undefined;
+  const action = useAction(write);
   const [name, setName] = useState('');
   const presets = useMemo(
     () =>
@@ -185,26 +169,18 @@ function Gallery({ workspace }: { workspace: WorkspaceId }) {
       }),
     [device],
   );
-  if (hold.kind !== 'ready' || !mayMake(hold.held.data.makes, Label)) return null;
+  if (!write) return null;
   async function create(template: string, source: string) {
+    if (!write || action.pending) return;
     const result = await action.run((ctx) =>
-      make(workspace, Label, { name: name.trim() || template, input: { source } }, ctx),
+      write.create({ name: name.trim() || template, source, folder: '' }, ctx),
     );
-    if (result.kind === 'done') links.open({ kind: 'thing', workspace, thing: result.value.thing });
+    if (result.kind === 'done') open(result.value);
   }
   return (
     <section>
       <h2>New from a template</h2>
-      <small>
-        {hold.held.data.info.parent === null ? (
-          <strong>Saving to Global. New labels also appear in Pi Roam outside this app.</strong>
-        ) : (
-          <>
-            Saving to <strong>{hold.held.data.info.name}</strong>.
-          </>
-        )}{' '}
-        For a conversation-only label, ask in chat.
-      </small>
+      <small>Saved to My library · private to your Pi account, not listed in Global.</small>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBlock: 12 }}>
         <input
           style={card}
@@ -258,21 +234,88 @@ export function Library({ focus, route, path }: AppProps) {
         }
       />
     );
-  return <Shelf workspace={workspace} />;
+  const open = (id: string) => route.go(undefined, ['personal', id]);
+  if (route.inner[0] === 'personal' && route.inner[1])
+    return (
+      <PersonalEditor key={route.inner[1]} id={route.inner[1]} back={() => route.go(undefined)} />
+    );
+  return <Shelf workspace={workspace} open={open} />;
 }
-function Shelf({ workspace }: { workspace: WorkspaceId }) {
+function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string) => void }) {
+  const [query, search] = useState('');
+  const [folder, choose] = useState('');
+  const personal = useHeld(Personal, { id: '' }, ['list']);
+  const entries = personal.kind === 'ready' ? personal.held.data.list : [];
+  const folders = Array.from(new Set(entries.map((row) => row.folder).filter(Boolean))).sort();
+  const match = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
+  const filtered = entries.filter(
+    (row) =>
+      (!folder || folder === row.folder) && match(row.name + ' ' + row.folder + ' ' + row.device),
+  );
+  const [limit, show] = useState(12);
   const root = useWorkspace(PI_WORKSPACE, ['info']);
   const labels = useSelection(AllLabels, { workspace });
   const action = useAction();
   const [offset, setOffset] = useState(0);
-  const rows = labels.kind === 'ready' ? labels.rows.slice(offset, offset + 8) : [];
+  const shared = labels.kind === 'ready' ? labels.rows.filter((row) => match(row.name)) : [];
+  const rows = shared.slice(offset, offset + 8);
   const names = useTargetNames({ workspaces: rows.map((r) => r.parent) });
   return (
     <div style={{ height: '100%', overflow: 'auto', padding: 20 }}>
       <div style={{ maxWidth: 1050, margin: 'auto', display: 'grid', gap: 20 }}>
         <h1 style={{ fontWeight: 700, fontSize: 24 }}>Carny Labels</h1>
-        <Gallery workspace={workspace} />
-        <h2>Saved labels · this place and below</h2>
+        <Gallery open={open} />
+        <input
+          style={card}
+          type="search"
+          aria-label="Search labels"
+          placeholder="Search labels…"
+          value={query}
+          onChange={(e) => {
+            search(e.target.value);
+            setOffset(0);
+            show(12);
+          }}
+        />
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <h2>My library · {filtered.length}</h2>
+          <select
+            style={card}
+            aria-label="Filter by folder"
+            value={folder}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">All folders</option>
+            {folders.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </div>
+        {personal.kind === 'ready' ? (
+          <div style={grid}>
+            {filtered.slice(0, limit).map((row) => (
+              <PersonalCard key={row.id} {...row} open={open} />
+            ))}
+            {!filtered.length &&
+              (entries.length
+                ? 'No matching labels.'
+                : 'Choose a template or save a copy from a conversation.')}
+          </div>
+        ) : personal.kind === 'failed' ? (
+          personal.error
+        ) : (
+          'Loading library…'
+        )}
+        {filtered.length > limit && (
+          <button style={card} onClick={() => show(limit + 12)}>
+            More personal labels
+          </button>
+        )}
+        <h2>Pi Roam labels · this place and below</h2>
+        <small>
+          These live outside My library. Saving a private copy leaves the original in place. Manage
+          label opens its move and delete controls.
+        </small>
         {labels.kind === 'ready' ? (
           <>
             <div style={grid}>
@@ -295,7 +338,7 @@ function Shelf({ workspace }: { workspace: WorkspaceId }) {
                   Previous
                 </button>
               )}
-              {offset + 8 < labels.rows.length ? (
+              {offset + 8 < shared.length ? (
                 <button style={card} onClick={() => setOffset(offset + 8)}>
                   Next
                 </button>
@@ -316,6 +359,238 @@ function Shelf({ workspace }: { workspace: WorkspaceId }) {
           'Library unavailable'
         )}
       </div>
+    </div>
+  );
+}
+const textButton = {
+  cursor: 'pointer',
+  textDecoration: 'underline',
+  fontSize: 13,
+  padding: 5,
+  color: 'inherit',
+};
+export function SaveCopy({ name, source }: { name: string; source: string }) {
+  const hold = useHeld(Personal, { id: '' }, []);
+  const write = hold.kind === 'ready' ? hold.held.can.write : undefined;
+  const action = useAction(write);
+  const [saved, set] = useState('');
+  if (!write) return null;
+  return (
+    <>
+      <button
+        style={textButton}
+        disabled={action.pending || saved === source}
+        onClick={async () => {
+          const result = await action.run((ctx) => write.create({ name, source, folder: '' }, ctx));
+          if (result.kind === 'done') set(source);
+        }}
+      >
+        {saved === source ? 'Copy saved to My library' : 'Save to library'}
+      </button>
+      {action.error}
+    </>
+  );
+}
+function PersonalEditor({ id, back }: { id: string; back: () => void }) {
+  const hold = useHeld(Personal, { id }, ['current', 'list']);
+  const data = hold.kind === 'ready' ? hold.held.data : undefined;
+  const snapshot = data?.current[0];
+  const item = data?.list.find((row) => row.id === id);
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
+      <div style={{ padding: '6px 12px' }}>
+        <button style={textButton} onClick={back}>
+          ‹ My library
+        </button>{' '}
+        <strong>{item?.name}</strong>
+      </div>
+      {hold.kind === 'ready' && snapshot ? (
+        <Editor snapshot={snapshot} write={hold.held.can.write} />
+      ) : hold.kind === 'failed' ? (
+        hold.error
+      ) : hold.kind === 'ready' ? (
+        'Label not found in your library.'
+      ) : (
+        'Opening…'
+      )}
+    </div>
+  );
+}
+type CardProps = {
+  id: string;
+  name: string;
+  folder: string;
+  device: string;
+  revision: number;
+  queued: boolean;
+  open: (id: string) => void;
+};
+function PersonalCard({ id, name, folder, device, revision, queued, open }: CardProps) {
+  const hold = useHeld(Personal, { id }, ['current']);
+  const snapshot = hold.kind === 'ready' ? hold.held.data.current[0] : undefined;
+  const write = hold.kind === 'ready' ? hold.held.can.write : undefined;
+  const action = useAction(write);
+  const [mode, set] = useState('');
+  const [editName, rename] = useState(name),
+    [editFolder, move] = useState(folder);
+  const [expected, expect] = useState(revision);
+  return (
+    <div>
+      <button style={{ ...card, width: '100%' }} onClick={() => open(id)}>
+        <Preview png={snapshot?.proof ?? ''} />
+        <strong>{name}</strong>
+        <small>
+          {device} · {folder || 'Unfiled'}
+        </small>
+        {queued && <strong>Queued for print review · r{revision}</strong>}
+      </button>
+      {write && snapshot && (
+        <fieldset
+          style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+          disabled={action.pending}
+        >
+          {!mode && (
+            <>
+              <button
+                style={textButton}
+                onClick={() => {
+                  rename(name);
+                  move(folder);
+                  expect(revision);
+                  set('edit');
+                }}
+              >
+                Organise
+              </button>
+              <button
+                style={textButton}
+                onClick={async () => {
+                  await action.run((ctx) =>
+                    write.create(
+                      { name: (name + ' copy').slice(0, 160), source: snapshot.source, folder },
+                      ctx,
+                    ),
+                  );
+                }}
+              >
+                Duplicate
+              </button>
+              <button style={textButton} onClick={() => set('chat')}>
+                Open in conversation
+              </button>
+              <button
+                style={textButton}
+                onClick={() => {
+                  expect(revision);
+                  set('delete');
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
+          {mode === 'edit' && (
+            <div style={{ display: 'grid', gap: 5 }}>
+              <input
+                style={card}
+                maxLength={160}
+                aria-label="Label name"
+                value={editName}
+                onChange={(e) => rename(e.target.value)}
+              />
+              <input
+                style={card}
+                maxLength={64}
+                aria-label="Folder"
+                placeholder="Folder (optional)"
+                value={editFolder}
+                onChange={(e) => move(e.target.value)}
+              />
+              <button
+                style={textButton}
+                disabled={!editName.trim()}
+                onClick={async () => {
+                  const r = await action.run((ctx) =>
+                    write.organize(
+                      { revision: expected, name: editName.trim(), folder: editFolder.trim() },
+                      ctx,
+                    ),
+                  );
+                  if (r.kind === 'done') set('');
+                }}
+              >
+                Save changes
+              </button>
+            </div>
+          )}
+          {mode === 'delete' && (
+            <div>
+              Delete “{name}” from My library on all your devices? This cannot be undone.{' '}
+              <button
+                style={textButton}
+                onClick={() => action.run((ctx) => write.remove({ revision: expected }, ctx))}
+              >
+                Confirm delete
+              </button>
+            </div>
+          )}
+          {mode === 'chat' && <CopyToChat name={name} source={snapshot.source} />}
+          {mode && (
+            <button style={textButton} onClick={() => set('')}>
+              Cancel
+            </button>
+          )}
+        </fieldset>
+      )}
+      <div role="alert">{action.error}</div>
+    </div>
+  );
+}
+const destinations = { makes: Label } as const;
+function CopyToChat({ name, source }: { name: string; source: string }) {
+  const places = useRolePlaces(PI_WORKSPACE, destinations);
+  const sessions =
+    places.kind === 'ready' ? places.rows.filter((p) => p.kind === SessionWorkspace.name) : [];
+  const [target, pick] = useState('');
+  const selected = sessions.find((p) => p.workspace === target);
+  const make = useMakeIn();
+  const action = useAction();
+  const links = useLinks();
+  return (
+    <div>
+      <small>
+        Creates an independent copy including batch rows, accessible to people and agents in that
+        conversation.
+      </small>
+      <select
+        style={{ ...card, width: '100%' }}
+        aria-label="Conversation"
+        value={target}
+        onChange={(e) => pick(e.target.value)}
+      >
+        <option value="">Choose conversation…</option>
+        {sessions.map((p) => (
+          <option key={p.workspace} value={p.workspace}>
+            {p.path.map((part) => part.name).join(' / ')}
+          </option>
+        ))}
+      </select>
+      {places.kind === 'ready' && !sessions.length && <small>No writable conversations.</small>}
+      <button
+        style={textButton}
+        disabled={!selected || action.pending}
+        onClick={async () => {
+          if (!selected) return;
+          const workspace = selected.workspace;
+          const r = await action.run((ctx) =>
+            make(workspace, Label, { name, input: { source } }, ctx),
+          );
+          if (r.kind === 'done') links.open({ kind: 'thing', workspace, thing: r.value.thing });
+        }}
+      >
+        Create conversation copy
+      </button>
+      {action.error}
     </div>
   );
 }
