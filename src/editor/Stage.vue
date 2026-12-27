@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { width, height } from './labels';
 import { toLocal } from './split';
 import { usePointerSelection } from './usePointerSelection';
+import { dragShape } from './shapeDrag';
 import Art from './Art.vue';
 const p = defineProps(['doc', 'w', 'h', 'zoom', 'sel', 'selection', 'turn', 'multi']);
 const emit = defineEmits([
@@ -17,6 +18,36 @@ const emit = defineEmits([
   'pan',
 ]);
 const root = ref();
+const corners = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
+const horizontal = [
+  [-1, 0],
+  [1, 0],
+];
+const vertical = [
+  [0, -1],
+  [0, 1],
+];
+function handleCursor(o, [x, y]) {
+  if (o.shape === 'line') return 'crosshair';
+  const angle = (Math.atan2(y, x) * 180) / Math.PI + o.angle + p.turn * 90;
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][
+    (Math.round(angle / 45) + 16) % 4
+  ];
+}
+function handles(o) {
+  if (o.shape === 'line') return horizontal;
+  if (!o.shape) return corners;
+  return [
+    ...corners,
+    ...(height(o) * p.zoom >= 52 ? horizontal : []),
+    ...(o.size * p.zoom >= 52 ? vertical : []),
+  ];
+}
 let drag;
 const gesture = usePointerSelection(p, root, emit, snap);
 const { bounds, marquee } = gesture;
@@ -36,7 +67,7 @@ function vector(e, r, o) {
 }
 function start(e, i, action) {
   if (e.button !== 0 || !e.isPrimary) return;
-  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+  if ((e.shiftKey && !Array.isArray(action)) || e.ctrlKey || e.metaKey) {
     emit('select', i, e);
     return;
   }
@@ -64,7 +95,8 @@ function start(e, i, action) {
   const r = root.value.getBoundingClientRect();
   const [dx, dy] = vector(e, r, o);
   drag = { i, action, o: { ...o }, dx, dy, r };
-  e.currentTarget.setPointerCapture(e.pointerId);
+  const target = Array.isArray(action) ? root.value : e.currentTarget;
+  target.setPointerCapture(e.pointerId);
 }
 function move(e) {
   if (gesture.move(e)) return;
@@ -82,6 +114,10 @@ function move(e) {
   const { i, action, o, dx, dy, r } = drag,
     z = p.zoom;
   const [x, y] = vector(e, r, o);
+  if (Array.isArray(action)) {
+    emit('change', i, dragShape(o, action, (x - dx) / z, (y - dy) / z, e.shiftKey));
+    return;
+  }
   emit(
     'change',
     i,
@@ -119,11 +155,11 @@ function end(e) {
         v-for="(o, i) of doc.items"
         :key="i"
         class="hit"
-        :class="{ locked: o.locked, selected: selection.includes(i) }"
+        :class="{ locked: o.locked, selected: selection.includes(i), line: o.shape === 'line' }"
         :style="{
           left: o.x * zoom + 'px',
           top: o.y * zoom + 'px',
-          width: width(o) * zoom + 6 + 'px',
+          width: width(o) * zoom + (o.shape === 'line' ? 0 : 6) + 'px',
           height: height(o) * zoom + 6 + 'px',
           transform: `translate(-50%,-50%) rotate(${o.angle}deg)`,
         }"
@@ -136,11 +172,24 @@ function end(e) {
           :style="{ transform: `rotate(${-o.angle - turn * 90}deg)` }"
           >✓</b
         >
-        <template v-if="i === sel && !multi"
-          ><span v-for="k in 4" :key="k" @pointerdown.stop="start($event, i, 'scale')" /><span
+        <template v-if="i === sel && !multi">
+          <span
+            v-for="dir in handles(o)"
+            :key="dir.join(',')"
+            :class="{ endpoint: o.shape === 'line', edge: o.shape !== 'line' && dir.includes(0) }"
+            :style="{
+              left: (dir[0] + 1) * 50 + '%',
+              top: (dir[1] + 1) * 50 + '%',
+              cursor: handleCursor(o, dir),
+            }"
+            @pointerdown.stop="start($event, i, o.shape ? dir : 'scale')"
+          />
+          <span
+            v-if="o.shape !== 'line'"
             class="rot"
             @pointerdown.stop="start($event, i, 'rotate')"
-        /></template>
+          />
+        </template>
       </div>
     </div>
     <div v-if="bounds" class="selection-bounds" :style="gesture.style(bounds)" />

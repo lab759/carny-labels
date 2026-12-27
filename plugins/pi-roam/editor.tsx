@@ -2,6 +2,21 @@ import { type ThingViewProps, type Owned, useAction } from '@earendil-works/pi-r
 import { useLayoutEffect, useRef, useState, useEffect, type ReactNode } from 'react';
 import { Label } from './contract.ts';
 import { mountStudio, css, proof } from './generated/studio.js';
+export const editorButton = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minHeight: 32,
+  padding: '0 10px',
+  borderRadius: 9,
+  border: '1px solid #dce4e4',
+  background: '#fff',
+  color: '#007972',
+  cursor: 'pointer',
+  textDecoration: 'none',
+  font: '600 13px/1.3 Inter, system-ui, sans-serif',
+  whiteSpace: 'nowrap',
+} as const;
 type Native = ThingViewProps<typeof Label, ['snapshot']>['held'];
 type EditorProps = {
   snapshot: Native['data']['snapshot'];
@@ -96,25 +111,57 @@ export function Editor({ snapshot, write, actions, personal = false }: EditorPro
       data-carny-editor=""
       style={{ display: 'flex', flexDirection: 'column', flex: '1 0 0px', minHeight: 360 }}
     >
-      <div role="status" style={{ fontSize: 12, padding: '4px 10px' }}>
-        Carny Labels · r{snapshot.revision} · {state.message}
-        {snapshot.proof && ' · Proof ready'}{' '}
-        {!state.failed && state.message === 'Saved' && (
-          <button
-            style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8 }}
-            onClick={async () => {
-              const result = await overlap((ctx) =>
-                write.queue({ revision: snapshot.revision, queued: !snapshot.queued }, ctx),
-              );
-              if (result.kind === 'failed') status({ message: result.error, failed: true });
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flex: '0 0 52px',
+          minWidth: 0,
+          overflowX: 'auto',
+          whiteSpace: 'nowrap',
+          background: '#f5f8f8',
+          paddingInline: 12,
+          borderBottom: '1px solid #dce4e4',
+          color: '#607477',
+          font: '12px/1.4 Inter, system-ui, sans-serif',
+        }}
+      >
+        <div role="status" style={{ flex: 'none', color: state.failed ? '#a52a35' : undefined }}>
+          <strong style={{ color: '#203638' }}>Carny Labels · r{snapshot.revision}</strong>
+          <div style={{ minWidth: 148 }}>
+            {state.message}
+            {snapshot.proof && ' · Proof ready'}
+          </div>
+        </div>
+        {state.failed ? (
+          <button style={editorButton} onClick={() => reload((v) => v + 1)}>
+            Discard local edits & reload
+          </button>
+        ) : (
+          <div
+            inert={state.message !== 'Saved'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              marginLeft: 'auto',
+              opacity: state.message === 'Saved' ? 1 : 0.6,
             }}
           >
-            {snapshot.queued ? 'Queued for review · clear' : 'Queue for print review'}
-          </button>
-        )}
-        {!state.failed && state.message === 'Saved' && actions}
-        {state.failed && (
-          <button onClick={() => reload((v) => v + 1)}>Discard local edits & reload</button>
+            <button
+              style={{ ...editorButton, background: '#ecf6f4', borderColor: '#c7e4df' }}
+              onClick={async () => {
+                const result = await overlap((ctx) =>
+                  write.queue({ revision: snapshot.revision, queued: !snapshot.queued }, ctx),
+                );
+                if (result.kind === 'failed') status({ message: result.error, failed: true });
+              }}
+            >
+              {snapshot.queued ? 'Queued for review · clear' : 'Queue for print review'}
+            </button>
+            {actions}
+          </div>
         )}
       </div>
       <div

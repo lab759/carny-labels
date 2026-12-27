@@ -15,7 +15,14 @@ export type Item = {
 } & (
   | { text: string; font: string; bold?: boolean }
   | { icon: string }
-  | { shape: 'line' | 'rect' | 'circle'; aspect: number }
+  | {
+      shape: 'line' | 'rect' | 'circle' | 'triangle' | 'diamond';
+      aspect: number;
+      filled?: boolean;
+      stroke?: number;
+      lockAspect?: boolean;
+      corner?: 'sharp' | 'round' | 'bevel';
+    }
   | { src: string; name: string; code?: { format: string; value: string }; aspect: number }
 );
 export interface Payload {
@@ -65,7 +72,24 @@ function item(value: unknown): Item {
   }
   const aspect = number(value.aspect);
   check(aspect >= 0.0001 && base.size / aspect <= 10000);
-  if (shape === 'line' || shape === 'rect' || shape === 'circle') return { ...base, shape, aspect };
+  if (
+    shape === 'line' ||
+    shape === 'rect' ||
+    shape === 'circle' ||
+    shape === 'triangle' ||
+    shape === 'diamond'
+  ) {
+    const { filled, stroke, lockAspect, corner } = value;
+    check(lockAspect === undefined || (shape !== 'line' && typeof lockAspect === 'boolean'));
+    check(
+      corner === undefined ||
+        ((shape === 'rect' || shape === 'line') &&
+          (corner === 'sharp' || corner === 'round' || corner === 'bevel')),
+    );
+    check(filled === undefined || typeof filled === 'boolean');
+    check(stroke === undefined || (typeof stroke === 'number' && stroke >= 1 && stroke <= 64));
+    return { ...base, shape, aspect, filled, stroke, lockAspect, corner };
+  }
   check(typeof name === 'string' && name.length <= 1024 && typeof src === 'string');
   check(
     /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(src),

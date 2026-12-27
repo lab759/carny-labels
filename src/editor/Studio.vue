@@ -2,6 +2,9 @@
 import { defineAsyncComponent, computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useElementSize, useMediaQuery } from '@vueuse/core';
 import {
+  Save,
+  ChevronDown,
+  Ellipsis,
   Ruler,
   ListChecks,
   AlignStartHorizontal,
@@ -29,11 +32,15 @@ import {
   ImagePlus,
   FolderOpen,
   Table2,
-  Square,
-  Circle,
+  Shapes,
+  Lock,
+  LockOpen,
 } from '@lucide/vue';
 import logo from '../assets/carnylabels.png';
-import { templates, make, iconGroups, borders, shapes } from './labels';
+import { templates, make, iconGroups, borders, shapes, height } from './labels';
+import { proportionalWidth } from './shapeDrag';
+import CornerPicker from './CornerPicker.vue';
+import Primitive from './Primitive.vue';
 import Art from './Art.vue';
 import LayerList from './Layers.vue';
 import { panel, resizePanel, toLocal, viewSplit } from './split';
@@ -50,6 +57,9 @@ import { surfaces } from '../printing/stock';
 import PrinterMenu from '../printing/PrinterMenu.vue';
 const InsertPanel = defineAsyncComponent(() => import('../assets-editor/InsertPanel.vue'));
 import BatchPanel from '../batch/BatchPanel.vue';
+import ToolbarMenu from './ToolbarMenu.vue';
+import SaveDialog from '../library/SaveDialog.vue';
+import { useSavedDesign } from '../library/useSavedDesign';
 import LibraryPanel from '../library/LibraryPanel.vue';
 import { loadDraft, saveDraft } from '../library/storage';
 import { renderJobs } from './raster';
@@ -72,10 +82,36 @@ const stockSurface = computed(
 const studioRoot = ref();
 const modal = ref(''),
   rows = ref([]),
-  saved = ref(''),
-  shapeIcons = { line: Minus, rect: Square, circle: Circle };
+  saved = ref('');
 const texts = computed(() => doc.value.items.filter((o) => 'text' in o).map((o) => o.text));
 const payload = computed(() => ({ device: device.value, doc: doc.value }));
+const { sessions, active, saving, dirty, savedIds, start, reconnect, renamed, removed, save } =
+  useSavedDesign(payload, persist);
+const saveError = ref('');
+const suggestedName = computed(() =>
+  active.value
+    ? active.value.name.slice(0, 73) + ' (copy)'
+    : doc.value.items.find((item) => item.text?.trim())?.text.trim() || '',
+);
+function requestSave(asCopy = false) {
+  if (saving.value || modal.value || host) return;
+  saveError.value = '';
+  commit();
+  if (asCopy || !active.value) openPanel('save');
+  else writeLabel();
+}
+async function writeLabel(name) {
+  saveError.value = '';
+  try {
+    await save(name);
+    if (modal.value === 'save') modal.value = '';
+  } catch {
+    saveError.value = name
+      ? 'Could not save. Check browser storage or export JSON.'
+      : 'Could not update this label. It may have changed or been deleted. Save a copy instead.';
+    openPanel('save');
+  }
+}
 function openPanel(name) {
   sheet.value = '';
   modal.value = name;
@@ -85,7 +121,13 @@ function insert(asset) {
   add({ ...asset, size: Math.min(width * 0.75, height * 0.74 * asset.aspect) });
   modal.value = '';
 }
-function restore(label) {
+function savedCopy(id, name) {
+  if (host) return;
+  start(payload.value, id, name);
+  commit();
+}
+function restore(label, id, name) {
+  if (!host) start(label, id, name);
   device.value = label.device;
   designs.value[label.device] = label.doc;
   pick(-1);
@@ -120,7 +162,7 @@ async function persist() {
     return;
   }
   try {
-    await saveDraft({ ...payload.value, designs: designs.value });
+    await saveDraft({ ...payload.value, designs: designs.value, savedIds: savedIds.value });
     saved.value = 'Saved locally';
   } catch {
     saved.value = 'Session only';
@@ -138,6 +180,7 @@ onMounted(async () => {
     if (draft.designs) designs.value = draft.designs;
     else designs.value[device.value] = draft.doc;
     stack.value = [snapshot()];
+    await reconnect(draft.savedIds);
     saved.value = 'Saved locally';
   } catch {
     saved.value = 'Session only';
@@ -149,8 +192,8 @@ const device = ref('P21'),
   side = computed(() => panel(full.value.width, full.value.height, doc.value.split)),
   w = computed(() => side.value.width),
   h = computed(() => side.value.height);
-const library = ['Templates', 'Icons', 'Borders'],
-  tabs = [LayoutTemplate, Smile, Frame],
+const library = ['Templates', 'Icons', 'Borders', 'Shapes'],
+  tabs = [LayoutTemplate, Smile, Frame, Shapes],
   tab = ref(0),
   sheet = ref(''),
   hostSize = useElementSize(studioRoot),
@@ -224,7 +267,8 @@ const zoom = computed(
       ),
     ) * mag.value,
 );
-const snapshot = () => JSON.stringify([device.value, designs.value, host ? rows.value : []]);
+const snapshot = () =>
+  JSON.stringify([device.value, designs.value, host ? rows.value : [], sessions.value]);
 const stack = ref([snapshot()]),
   cursor = ref(0);
 function commit() {
@@ -244,9 +288,10 @@ function commit() {
 function step(d) {
   if (!stack.value[cursor.value + d]) return;
   cursor.value += d;
-  const [printer, docs, batchRows] = JSON.parse(stack.value[cursor.value]);
+  const [printer, docs, batchRows, keys] = JSON.parse(stack.value[cursor.value]);
   device.value = printer;
   designs.value = docs;
+  sessions.value = keys;
   pick(-1);
   rows.value = batchRows;
   persist();
@@ -358,6 +403,7 @@ function apply(i) {
     device.value = target;
   }
   rows.value = [];
+  if (!host) start(payload.value);
   const { split: mode, perHalf } = doc.value;
   designs.value[device.value] = i < 0 ? { border: 0, items: [] } : make(i, portrait.value);
   if (perHalf) doc.value.perHalf = true;
@@ -375,6 +421,17 @@ function change(i, patch) {
 function update(patch) {
   change(sel.value, patch);
   commit();
+}
+function resizeShape(axis, value) {
+  const dimension = round(Math.min(512, Math.max(1, Number(value) || 1)));
+  if (obj.value.lockAspect) {
+    const aspect = obj.value.aspect;
+    update({ size: proportionalWidth(axis === 'width' ? dimension : dimension * aspect, aspect) });
+    return;
+  }
+  const size = axis === 'width' ? dimension : obj.value.size;
+  const h = axis === 'height' ? dimension : height(obj.value);
+  update({ size, aspect: size / h });
 }
 function add(o) {
   multi.value = false;
@@ -437,6 +494,11 @@ function addText() {
   edit(sel.value);
 }
 function key(e) {
+  if (!host && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (!e.repeat) requestSave(e.shiftKey);
+    return;
+  }
   if (modal.value) return;
   if (e.key === 'Escape') {
     pick(-1);
@@ -475,7 +537,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
   <div
     ref="studioRoot"
     class="studio"
-    :class="{ short: shortPane }"
+    :class="{ short: shortPane, standalone: !host }"
     :tabindex="host ? -1 : undefined"
     @keydown="host && key($event)"
   >
@@ -488,6 +550,12 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           <Redo2 />
         </button>
       </div>
+      <div v-if="!host" class="design-title" aria-live="polite">
+        <strong :title="active?.name || 'Untitled'">{{ active?.name || 'Untitled' }}</strong>
+        <small :class="{ modified: dirty }">{{
+          saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'
+        }}</small>
+      </div>
       <div class="actions">
         <PrinterMenu
           :live
@@ -498,11 +566,34 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           v-model="color"
           @adapt="switchDraft"
         />
-        <button v-if="!mobile" @click="openPanel('library')">
-          <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
-        ><button v-if="!mobile" @click="openPanel('batch')">
-          <Table2 />Batch {{ rows.length || '' }}</button
-        ><button class="primary" @click="openPanel('print')">
+        <div v-if="!host" class="save-tools">
+          <button
+            aria-label="Save"
+            :disabled="saving"
+            title="Save (Ctrl/⌘ S)"
+            @click="requestSave()"
+          >
+            <Save /><span>Save</span>
+          </button>
+          <ToolbarMenu label="Save options" :disabled="saving">
+            <template #icon><ChevronDown /></template>
+            <button @click="requestSave(true)" title="Ctrl/⌘ Shift S">Save as…</button>
+          </ToolbarMenu>
+        </div>
+        <ToolbarMenu v-if="mobile" label="More actions">
+          <template #icon><Ellipsis /></template>
+          <button @click="openPanel('library')">
+            <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}
+          </button>
+          <button @click="openPanel('batch')"><Table2 />Batch {{ rows.length || '' }}</button>
+        </ToolbarMenu>
+        <template v-else>
+          <button :class="{ 'labels-launch': !host }" @click="openPanel('library')">
+            <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}
+          </button>
+          <button @click="openPanel('batch')"><Table2 />Batch {{ rows.length || '' }}</button>
+        </template>
+        <button class="primary" @click="openPanel('print')">
           <Eye />{{ mobile ? 'Preview' : 'Preview & print' }}
         </button>
       </div>
@@ -513,11 +604,6 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         <div class="row">
           <h2>Library</h2>
           <button v-if="compact" @click="sheet = ''" title="Close"><X /></button>
-        </div>
-        <div v-if="mobile" class="row">
-          <button @click="openPanel('library')">
-            <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
-          ><button @click="openPanel('batch')"><Table2 />Batch {{ rows.length || '' }}</button>
         </div>
         <nav>
           <button v-for="(name, i) in library" :class="{ chosen: tab === i }" @click="tab = i">
@@ -531,14 +617,28 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             {{ t[0] }}
           </button>
         </div>
+        <div v-if="tab === 3" class="icons primitives">
+          <template v-for="filled in [true, false]" :key="String(filled)">
+            <h4 class="col-span-full text-sm font-semibold">{{ filled ? 'Filled' : 'Outline' }}</h4>
+            <button
+              v-for="{ name, shape, aspect } in shapes"
+              :key="name"
+              :title="`${filled ? 'Filled' : 'Outline'} ${name.toLowerCase()}`"
+              @click="add({ shape, aspect, size: 44, filled })"
+            >
+              <svg viewBox="-13 -13 26 26" aria-hidden="true">
+                <Primitive :item="{ shape, aspect, size: 22, filled }" />
+              </svg>
+            </button>
+          </template>
+          <button class="col-span-full" @click="add({ shape: 'line', aspect: 22, size: 44 })">
+            <Minus />Line
+          </button>
+        </div>
         <div v-if="tab === 1" class="icons">
-          <button
-            v-for="(aspect, shape) of shapes"
-            :title="shape"
-            @click="add({ shape, aspect, size: 44 })"
-          >
-            <component :is="shapeIcons[shape]" /></button
-          ><button title="Insert image or code" @click="openPanel('insert')"><ImagePlus /></button>
+          <button class="col-span-full" title="Insert image or code" @click="openPanel('insert')">
+            <ImagePlus />Insert image or code
+          </button>
           <template v-for="(group, category) in iconGroups" :key="category">
             <h4 class="col-span-full mt-2 text-sm font-semibold">{{ category }}</h4>
             <button
@@ -611,12 +711,9 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             <option value="horizontal">Horizontal</option>
             <option value="vertical">Vertical</option></select
           ><span class="grow" /><button
-            v-if="mobile"
-            title="My labels"
-            @click="openPanel('library')"
+            title="Images, QR codes and barcodes"
+            @click="openPanel('insert')"
           >
-            <FolderOpen /></button
-          ><button title="Images, QR codes and barcodes" @click="openPanel('insert')">
             <ImagePlus /><span v-if="!compact">Insert</span></button
           ><button v-if="!compact" class="add" @click="addText"><Plus />Add text</button>
           <div v-else class="history">
@@ -699,7 +796,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           >
             <ListChecks />Select
           </button>
-          <small v-show="!compact">{{ saved }}</small>
+          <small v-show="!compact">{{ saved ? `Draft: ${saved}` : '' }}</small>
           <div class="zoomer">
             <button title="Rotate view" aria-label="Rotate view" @click="rotateView">
               <RotateCw />{{ turn * 90 }}°
@@ -809,9 +906,73 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           <p v-if="smallTextHint(device, obj)" class="text-sm text-amber-800">
             {{ smallTextHint(device, obj) }}
           </p>
+          <div v-if="obj.shape && obj.shape !== 'line'" class="row">
+            <button
+              v-for="filled in [true, false]"
+              :aria-pressed="(obj.filled !== false) === filled"
+              :class="{ chosen: (obj.filled !== false) === filled }"
+              @click="update({ filled })"
+            >
+              {{ filled ? 'Filled' : 'Outline' }}
+            </button>
+          </div>
+          <CornerPicker
+            v-if="obj.shape === 'rect' || obj.shape === 'line'"
+            :line="obj.shape === 'line'"
+            :value="obj.corner ?? 'sharp'"
+            @change="update({ corner: $event })"
+          />
+          <button
+            v-if="obj.shape && obj.shape !== 'line'"
+            class="w-full mb-2"
+            :aria-pressed="!!obj.lockAspect"
+            :class="{ chosen: obj.lockAspect }"
+            title="Hold Shift while dragging to temporarily lock proportions"
+            @click="update({ lockAspect: !obj.lockAspect })"
+          >
+            <component :is="obj.lockAspect ? Lock : LockOpen" />Lock aspect ratio
+          </button>
           <div class="fields">
-            <label
-              v-for="(name, k) in { size: 'Size', angle: 'Angle °', x: 'Center X', y: 'Center Y' }"
+            <template v-if="obj.shape">
+              <label
+                >{{ obj.shape === 'line' ? 'Length' : 'Width'
+                }}<input
+                  type="number"
+                  min="1"
+                  max="512"
+                  step="any"
+                  :value="round(obj.size)"
+                  @change="resizeShape('width', $event.target.value)"
+              /></label>
+              <label
+                >{{ obj.shape === 'line' ? 'Line width' : 'Height'
+                }}<input
+                  type="number"
+                  min="1"
+                  max="512"
+                  step="any"
+                  :value="round(height(obj))"
+                  @change="resizeShape('height', $event.target.value)"
+              /></label>
+              <label v-if="obj.filled === false && obj.shape !== 'line'"
+                >Stroke width<input
+                  type="number"
+                  min="1"
+                  max="64"
+                  :value="obj.stroke ?? 2"
+                  @change="
+                    update({ stroke: Math.min(64, Math.max(1, Number($event.target.value))) })
+                  "
+              /></label>
+            </template>
+            <label v-else
+              >Size<input
+                type="number"
+                step="any"
+                :value="obj.size"
+                @change="update({ size: $event.target.value })"
+            /></label>
+            <label v-for="(name, k) in { angle: 'Angle °', x: 'Center X', y: 'Center Y' }"
               >{{ name
               }}<input
                 type="number"
@@ -875,7 +1036,24 @@ onUnmounted(() => window.removeEventListener('keydown', key));
     @close="modal = ''"
   />
   <InsertPanel v-if="modal === 'insert'" @insert="insert" @close="modal = ''" />
-  <LibraryPanel v-if="modal === 'library'" :payload @load="restore" @close="modal = ''" />
+  <SaveDialog
+    v-if="modal === 'save'"
+    :initial="suggestedName"
+    :copy="!!active"
+    :saving
+    :error="saveError"
+    @save="writeLabel"
+    @close="modal = ''"
+  />
+  <LibraryPanel
+    v-if="modal === 'library'"
+    :payload
+    @created="savedCopy"
+    @renamed="renamed"
+    @removed="removed"
+    @load="restore"
+    @close="modal = ''"
+  />
   <BatchPanel
     v-if="modal === 'batch'"
     :texts

@@ -30,6 +30,7 @@ export function mountStudio(container, initial, adapter, css) {
   root.replaceChildren(mount);
   let revision = initial.revision,
     latest = initial,
+    savedSource = initial.source,
     pending,
     sending = false,
     blocked = false,
@@ -41,9 +42,16 @@ export function mountStudio(container, initial, adapter, css) {
   function receive(remote) {
     latest = remote;
     if (sending || blocked || remote.revision <= revision) return;
+    // A personal rename advances the revision without changing the artwork.
+    // Don't reset selection, history or in-progress edits for metadata updates.
+    if (remote.source === savedSource) {
+      revision = remote.revision;
+      return;
+    }
     if (vm.dirty())
       return fail('Remote change during editing. Export local changes before reloading.');
     revision = remote.revision;
+    savedSource = remote.source;
     vm.applyRemote(remote.source);
     adapter.status('Saved');
   }
@@ -57,6 +65,7 @@ export function mountStudio(container, initial, adapter, css) {
         const next = pending;
         pending = undefined;
         revision = await adapter.write(next, revision);
+        savedSource = next;
       }
       if (!disposed) adapter.status('Saved');
     } catch (e) {

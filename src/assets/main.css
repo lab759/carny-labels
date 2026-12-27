@@ -153,6 +153,12 @@ select:focus-visible {
     padding: 7px 3px;
     color: var(--muted);
   }
+  @media (min-width: 961px) and (max-width: 1250px) {
+    nav button {
+      font-size: 11px;
+      padding-inline: 1px;
+    }
+  }
   button.chosen {
     color: var(--teal);
     background: #dff3ee;
@@ -302,6 +308,11 @@ select:focus-visible {
   .hit.selected {
     outline: 1.5px solid var(--teal);
   }
+  .hit.line::before {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
   .hit span:after {
     content: '';
     position: absolute;
@@ -315,15 +326,19 @@ select:focus-visible {
     width: 13px;
     height: 13px;
     transform: translate(-50%, -50%);
-    cursor: nwse-resize;
+    z-index: 1;
   }
-  .hit span:nth-child(2),
-  .hit span:nth-child(3) {
-    left: 100%;
+  .hit .edge {
+    border-radius: 3px;
   }
-  .hit span:nth-child(3),
-  .hit span:nth-child(4) {
-    top: 100%;
+  .hit .endpoint {
+    width: 16px;
+    height: 16px;
+    box-shadow: inset 0 0 0 3px white;
+    background: var(--teal);
+  }
+  .foot small {
+    white-space: nowrap;
   }
   .hit .rot {
     left: 50%;
@@ -353,6 +368,25 @@ select:focus-visible {
   }
   input {
     margin: 4px 0 12px;
+  }
+  .corner-picker {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    color: var(--muted);
+  }
+  .corner-picker button {
+    padding: 0 9px;
+  }
+  .corner-picker button.chosen {
+    box-shadow: inset 0 0 0 1px var(--teal);
+  }
+  @media (max-width: 960px) {
+    .corner-picker button {
+      min-width: 44px;
+    }
   }
   .fields {
     display: grid;
@@ -513,10 +547,10 @@ select:focus-visible {
   .row > div {
     flex-shrink: 0;
   }
-  .icons button:first-child,
-  .icons button:nth-child(2),
-  .icons button:nth-child(3),
-  .icons button:nth-child(4) {
+  .icons.primitives {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .icons button:first-child {
     background: var(--soft);
     color: var(--teal);
   }
@@ -531,7 +565,7 @@ select:focus-visible {
     .actions button {
       padding-inline: 7px;
     }
-    .actions > button:not(.primary, .printer-launch) svg {
+    .actions > button:not(.primary, .printer-launch, .labels-launch) svg {
       display: none;
     }
     .bar {
@@ -954,6 +988,66 @@ select:focus-visible {
     .dock button {
       flex-direction: row;
       gap: 6px;
+    }
+  }
+}
+.studio.standalone {
+  .design-title {
+    min-width: 0;
+    flex: 1;
+    strong,
+    small {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    small {
+      color: var(--teal);
+      font-size: 12px;
+    }
+    .modified {
+      color: #925318;
+    }
+  }
+  .save-tools {
+    position: relative;
+    display: flex;
+    > button:first-child {
+      padding-right: 4px;
+    }
+    .toolbar-menu > button {
+      padding-inline: 5px;
+    }
+    @media (max-width: 389px) {
+      > button span {
+        display: none;
+      }
+    }
+  }
+  @media (max-width: 1190px) {
+    header {
+      gap: 6px;
+      padding-inline: 10px;
+    }
+    header img {
+      width: 112px;
+    }
+    .actions {
+      gap: 0;
+    }
+    .printer-launch span:first-of-type {
+      max-width: 85px;
+    }
+  }
+  @media (max-width: 860px) {
+    header img {
+      display: none;
+    }
+  }
+  @media (max-width: 700px) {
+    .design-title small {
+      font-size: 11px;
     }
   }
 }

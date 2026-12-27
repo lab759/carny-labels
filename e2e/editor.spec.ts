@@ -4,6 +4,11 @@ const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true });
 const textInput = (page: Page) => page.getByRole('textbox', { name: 'Text', exact: true });
 
+async function openAction(page: Page, name: 'My labels' | 'Batch') {
+  if (page.viewportSize()!.width <= 700) await button(page, 'More actions').click();
+  await button(page, name).click();
+}
+
 async function selectLayer(page: Page, name: string) {
   const layers = page.locator('.layers');
   if (!(await layers.isVisible())) {
@@ -119,13 +124,13 @@ test('autosave, saved label and decoded proof reflect edits', async ({ page }) =
   await expect(page.locator('.foot')).toContainText('Saved locally');
   await page.reload();
   await expect(page.locator('.layers')).toContainText('Espresso');
-  await button(page, 'My labels').click();
+  await openAction(page, 'My labels');
   await page.getByLabel('Label name').fill('Coffee test');
   await button(page, 'Save a copy').click();
   await expect(page.locator('dialog li')).toContainText('Coffee test');
   await button(page, 'Close').click();
   await rename(page, 'Espresso', 'Decaf');
-  await button(page, 'My labels').click();
+  await openAction(page, 'My labels');
   await page.locator('dialog .open').click();
   await expect(page.locator('.layers')).toContainText('Espresso');
   const proof = await preview(page);
@@ -146,13 +151,9 @@ test('a QR code can be added and previewed repeatedly', async ({ page }) => {
   expect(await proof.getAttribute('src')).toEqual(before);
 });
 
-test('CSV fields produce distinct print proofs', async ({ page, isMobile }) => {
+test('CSV fields produce distinct print proofs', async ({ page }) => {
   await rename(page, 'House Blend', '{{roast}}');
-  if (isMobile) {
-    await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
-    await button(page, 'Templates').click();
-  }
-  await button(page, 'Batch').click();
+  await openAction(page, 'Batch');
   await button(page, 'CSV').click();
   await page.getByLabel('CSV data').fill('roast\nDark\nLight');
   await button(page, 'Apply 2 labels').click();
@@ -178,13 +179,13 @@ test('exported JSON restores rotated, resized items and the exact proof', async 
   if (isMobile) await page.getByTitle('Done').click();
   const proof = await (await preview(page)).getAttribute('src');
   await button(page, 'Close').click();
-  await button(page, 'My labels').click();
+  await openAction(page, 'My labels');
   const download = page.waitForEvent('download');
   await button(page, 'Export JSON').click();
   const file = await (await download).path();
   await button(page, 'Close').click();
   await rename(page, 'House Blend', 'Changed');
-  await button(page, 'My labels').click();
+  await openAction(page, 'My labels');
   await page.locator('dialog input[type=file]').setInputFiles(file);
   await expect(page.locator('.layers')).toContainText('House Blend');
   expect(await (await preview(page)).getAttribute('src')).toEqual(proof);
@@ -538,4 +539,220 @@ test('threshold changes decoded dots and print tuning stays local per profile', 
   await button(page, 'Reset print settings').click();
   await expect(threshold).toHaveValue('150');
   await expect(density).toHaveValue('10');
+});
+
+test('primitive outlines resize independently and switch to filled', async ({ page, isMobile }) => {
+  await button(page, 'Shapes').click();
+  await button(page, 'Outline triangle').click();
+  const shape = page.locator('.stage svg.art g:has(> polygon)').last();
+  await expect(shape).toHaveAttribute('fill', 'none');
+  if (isMobile) await button(page, 'Edit').click();
+  for (const [name, value] of [
+    ['Width', '60'],
+    ['Height', '32'],
+    ['Stroke width', '4'],
+  ] as const) {
+    const field = page.getByRole('spinbutton', { name, exact: true });
+    await field.fill(value);
+    await field.blur();
+  }
+  await expect(shape.locator('polygon')).toHaveAttribute('points', '0,-14 28,14 -28,14');
+  await button(page, 'Filled').click();
+  await expect(shape).toHaveAttribute('fill', 'black');
+  if (isMobile) await button(page, 'Done').click();
+  await button(page, 'Undo').click();
+  await expect(shape).toHaveAttribute('stroke-width', '4');
+});
+
+async function dragHandle(page: Page, touch: boolean, selector: string, dx: number, dy: number) {
+  const box = (await page.locator(selector).boundingBox())!;
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const finish = { x: start.x + dx, y: start.y + dy };
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finish] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(finish.x, finish.y, { steps: 5 });
+    await page.mouse.up();
+  }
+}
+
+test('drag a rectangle corner horizontally without changing height', async ({ page, isMobile }) => {
+  await button(page, 'Shapes').click();
+  await button(page, 'Outline rectangle').click();
+  const box = page.locator('.hit.selected');
+  const before = (await box.boundingBox())!;
+  await dragHandle(page, isMobile, '.hit.selected span:nth-child(3)', 48, 0);
+  await expect.poll(async () => (await box.boundingBox())!.width).toBeCloseTo(before.width + 48, 0);
+  const after = (await box.boundingBox())!;
+  expect(after.height).toBeCloseTo(before.height, 0);
+  expect(after.x).toBeCloseTo(before.x, 0);
+});
+
+test('drag either line endpoint without changing stroke width', async ({ page, isMobile }) => {
+  await button(page, 'Shapes').click();
+  await button(page, 'Line').click();
+  const line = page.locator('.hit.selected');
+  const h = await line.evaluate((el) => el.clientHeight);
+  for (const [end, fixed] of [
+    [2, 1],
+    [1, 2],
+  ]) {
+    const anchor = line.locator(`.endpoint:nth-child(${fixed})`);
+    const before = (await anchor.boundingBox())!;
+    await dragHandle(
+      page,
+      isMobile,
+      `.hit.selected .endpoint:nth-child(${end})`,
+      end === 2 ? 30 : -30,
+      24,
+    );
+    const after = (await anchor.boundingBox())!;
+    // A rotated circle's CSS bounding box grows, so compare its center.
+    expect(
+      Math.hypot(
+        after.x + after.width / 2 - before.x - before.width / 2,
+        after.y + after.height / 2 - before.y - before.height / 2,
+      ),
+    ).toBeLessThan(0.5);
+    expect(await line.evaluate((el) => el.clientHeight)).toBe(h);
+  }
+  if (isMobile) await button(page, 'Edit').click();
+  await expect(page.getByLabel('Line width')).toHaveValue('2');
+  await expect(button(page, 'Flat ends')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Rounded ends').click();
+  await expect(page.locator('.stage svg.art rect').last()).toHaveAttribute('rx', '1');
+  expect(Number(await page.getByLabel('Length', { exact: true }).inputValue())).toBeGreaterThan(44);
+});
+
+test('locked shape proportions and corner styles', async ({ page, isMobile }) => {
+  await button(page, 'Shapes').click();
+  await button(page, 'Outline rectangle').click();
+  if (isMobile) await button(page, 'Edit').click();
+  const lock = button(page, 'Lock aspect ratio');
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Rounded corners').click();
+  const shape = page.locator('.stage svg.art g[stroke="black"]').last();
+  await expect(shape.locator('rect')).toHaveAttribute('rx', /[1-9]/);
+  await button(page, 'Beveled corners').click();
+  await expect(button(page, 'Beveled corners')).toHaveAttribute('aria-pressed', 'true');
+  await expect(shape.locator('path')).toBeVisible();
+  const height = page.getByRole('spinbutton', { name: 'Height', exact: true });
+  await height.fill('30');
+  await height.blur();
+  await expect(page.getByRole('spinbutton', { name: 'Width', exact: true })).toHaveValue('48');
+  if (isMobile) await button(page, 'Done').click();
+  else {
+    await lock.click();
+    await page.keyboard.down('Shift');
+  }
+  const before = (await page.locator('.hit.selected').boundingBox())!;
+  await dragHandle(page, isMobile, '.hit.selected span:nth-child(3)', 48, 0);
+  if (!isMobile) await page.keyboard.up('Shift');
+  const after = (await page.locator('.hit.selected').boundingBox())!;
+  expect(after.width).toBeGreaterThan(before.width + 20);
+  expect((after.width - 6) / (after.height - 6)).toBeCloseTo(1.6, 2);
+});
+
+test('manage local designs and restore a filtered library without overwriting', async ({
+  page,
+}) => {
+  await openAction(page, 'My labels');
+  await page.getByLabel('Label name').fill('Coffee');
+  await button(page, 'Save a copy').click();
+  const cards = page.locator('dialog li');
+  await expect(cards.locator('.proof svg').first()).toBeVisible();
+  await button(page, 'Duplicate Coffee').click();
+  page.once('dialog', (dialog) => dialog.accept('Tea'));
+  await button(page, 'Rename Coffee (copy)').click();
+  await expect(cards.first()).toContainText('Tea');
+  await page.getByLabel('Filter by printer').selectOption('PM220');
+  await expect(cards).toHaveCount(0);
+  await page.getByLabel('Filter by printer').selectOption('P21');
+  await page.getByLabel('Search labels').fill('tea');
+  await expect(cards).toHaveCount(1);
+  const download = page.waitForEvent('download');
+  await button(page, 'Back up all').click();
+  const file = await (await download).path();
+  await page.getByLabel('Search labels').fill('Coffee');
+  await cards.locator('.open').click();
+  await rename(page, 'House Blend', 'Decaf');
+  await button(page, 'Save').click();
+  await expect(page.locator('.design-title small')).toHaveText('Saved');
+  await openAction(page, 'My labels');
+  await expect(cards.last().locator('.proof')).toContainText('Decaf');
+  page.once('dialog', (dialog) => dialog.accept());
+  await button(page, 'Delete Tea').click();
+  await expect(cards).toHaveCount(1);
+  page.once('dialog', (dialog) => dialog.accept());
+  const chooser = page.waitForEvent('filechooser');
+  await button(page, 'Restore backup').click();
+  await (await chooser).setFiles(file);
+  await expect(cards).toHaveCount(3);
+  await expect(cards.last().locator('.proof')).toContainText('Decaf');
+  await expect(cards.nth(1).locator('.proof')).toContainText('House Blend');
+});
+
+test('toolbar saves, tracks the draft after reload and forks on Save as', async ({ page }) => {
+  const title = page.locator('.design-title');
+  await button(page, 'Save').click();
+  await page.getByLabel('Label name').fill('Coffee');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(title).toHaveText('CoffeeSaved');
+  await rename(page, 'House Blend', 'Decaf');
+  await expect(title).toContainText('Unsaved changes');
+  await page.keyboard.press('Control+s');
+  await expect(title).toHaveText('CoffeeSaved');
+  await page.reload();
+  await expect(title).toHaveText('CoffeeSaved');
+  await button(page, 'Save options').click();
+  await button(page, 'Save as…').click();
+  await page.getByLabel('Label name').fill('Second');
+  await button(page, 'Save a copy').click();
+  await expect(title).toHaveText('SecondSaved');
+  await rename(page, 'Decaf', 'Espresso');
+  await page.keyboard.press('Meta+s');
+  await expect(title).toHaveText('SecondSaved');
+  await page.keyboard.press('Control+Shift+s');
+  await button(page, 'Cancel').click();
+  await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
+  await expect(title).toContainText('Untitled');
+  await page.getByLabel('Printer', { exact: true }).selectOption('P21');
+  await expect(title).toHaveText('SecondSaved');
+  await openAction(page, 'My labels');
+  const cards = page.locator('dialog li');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.last().locator('.proof')).toContainText('Decaf');
+  await expect(cards.first().locator('.proof')).toContainText('Espresso');
+});
+
+test('templates and imports detach from saved designs; undo restores the link', async ({
+  page,
+  isMobile,
+}) => {
+  const title = page.locator('.design-title strong');
+  await openAction(page, 'My labels');
+  await page.getByLabel('Label name').fill('Original');
+  await button(page, 'Save a copy').click();
+  await expect(title).toHaveText('Original');
+  const download = page.waitForEvent('download');
+  await button(page, 'Export JSON').click();
+  const file = await (await download).path();
+  await button(page, 'Close').click();
+  if (isMobile) await button(page, 'Templates').click();
+  await button(page, 'Blank label').click();
+  await expect(title).toHaveText('Untitled');
+  await button(page, 'Undo').click();
+  await expect(title).toHaveText('Original');
+  await openAction(page, 'My labels');
+  await page.locator('dialog input[type=file]').setInputFiles(file);
+  await expect(title).toHaveText('Untitled');
+  await button(page, 'Save').click();
+  await expect(page.getByLabel('Label name')).toBeVisible();
 });

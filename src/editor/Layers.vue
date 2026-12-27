@@ -12,10 +12,12 @@ import {
   Minus,
   Square,
   Circle,
+  Triangle,
+  Diamond,
 } from '@lucide/vue';
 import { units } from './arrange';
 import { icons, borders } from './labels';
-const shapes = { line: Minus, rect: Square, circle: Circle };
+const shapes = { line: Minus, rect: Square, circle: Circle, triangle: Triangle, diamond: Diamond };
 const props = defineProps(['doc', 'selection', 'compact']);
 const emit = defineEmits(['select', 'toggle', 'order', 'lock', 'all', 'clear', 'border']);
 const rows = computed(() =>

@@ -1,5 +1,6 @@
 <script setup>
 import { icons, height } from './labels';
+import Primitive from './Primitive.vue';
 import Border from './Border.vue';
 defineProps(['doc', 'w', 'h', 'hide']);
 </script>
@@ -29,14 +30,7 @@ defineProps(['doc', 'w', 'h', 'hide']);
         :width="o.size"
         :height="height(o)"
       />
-      <ellipse v-else-if="o.shape === 'circle'" :rx="o.size / 2" :ry="height(o) / 2" />
-      <rect
-        v-else-if="o.shape"
-        :x="-o.size / 2"
-        :y="-height(o) / 2"
-        :width="o.size"
-        :height="height(o)"
-      />
+      <Primitive v-else-if="o.shape" :item="o" />
       <text
         v-else
         text-anchor="middle"

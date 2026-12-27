@@ -69,3 +69,27 @@ it('uses regular P21 subtitles and weight-specific small text warnings', () => {
   }
   expect(design({ device: 'PM220' }).doc.items[2]).toMatchObject({ size: 13, bold: true });
 });
+
+it('round-trips shape styles and rejects invalid outlines', () => {
+  const p = design();
+  const base = { x: 30, y: 30, angle: 0, size: 40, aspect: 1 };
+  p.doc.items = [
+    { ...base, shape: 'circle' },
+    { ...base, shape: 'diamond', filled: false, stroke: 3 },
+    { ...base, shape: 'rect', corner: 'bevel', lockAspect: true },
+    { ...base, shape: 'line', corner: 'round' },
+  ];
+  const saved = JSON.parse(serialize(p));
+  expect(parseLabel(saved).doc.items).toMatchObject(p.doc.items);
+  for (const patch of [
+    { filled: 'no' },
+    { stroke: -1 },
+    { stroke: 100 },
+    { lockAspect: 2 },
+    { corner: 'unknown' },
+  ]) {
+    expect(() =>
+      parseLabel({ ...saved, doc: { border: 0, items: [{ ...saved.doc.items[1], ...patch }] } }),
+    ).toThrow();
+  }
+});

@@ -59,6 +59,10 @@ try {
   await page.goto(url);
   await page.getByText('Carny Labels', { exact: true }).first().click();
   await expect(page.getByText(/Saved to My library/)).toBeVisible();
+  const overview = page.locator('[data-carny-library]');
+  await expect(
+    overview.getByRole('heading', { name: 'Carny Labels' }).getByRole('img'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Equipment' }).click();
   await expect(page.locator('.studio')).toBeVisible();
   await expect(page.getByText('‹ My library')).toBeVisible();
@@ -107,12 +111,31 @@ try {
   await expect(station.locator('.studio')).toBeVisible();
   await page.getByText('Main Switch', { exact: true }).last().click();
   const field = page.getByRole('textbox', { name: 'Text', exact: true });
+  // Check intermediate saving/proof states, not just the final saved layout.
+  const positions = await page.locator('.studio').evaluateHandle((studio) => {
+    const tops = new Set([studio.getBoundingClientRect().top]);
+    const observer = new MutationObserver(() => tops.add(studio.getBoundingClientRect().top));
+    observer.observe(studio.getRootNode().host.parentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    return { tops, observer };
+  });
   await field.fill('Home Lab');
   await field.press('Enter');
   await expect(station.getByText('Home Lab', { exact: true }).last()).toBeVisible();
   await page.getByRole('button', { name: 'Queue for print review' }).click();
   await expect(station.getByText('Queued for review · clear')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
+  expect(
+    await positions.evaluate(({ tops, observer }) => {
+      observer.disconnect();
+      return [...tops];
+    }),
+  ).toHaveLength(1);
+  await positions.dispose();
   const click = (tab, name) =>
     tab.getByRole('button', { name, exact: typeof name === 'string' }).click({ timeout: 10000 });
   await click(station, 'Printer settings');
@@ -179,6 +202,15 @@ try {
   await expect(page.getByText(/Queued for print review · r2/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Equipment P21/ }).locator('img')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Manage label' })).toHaveCount(0);
+  await expect(overview.getByRole('button', { name: 'Organise' })).toHaveCSS(
+    'color',
+    'rgb(0, 121, 114)',
+  );
+  await expect(overview.getByRole('button', { name: 'Delete', exact: true })).toHaveCSS(
+    'color',
+    'rgb(165, 42, 53)',
+  );
+  expect(await overview.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await click(page, 'Organise');
   await page.getByLabel('Label name', { exact: true }).fill('Switch test');
   await page.getByLabel('Folder', { exact: true }).fill('Lab');
@@ -200,7 +232,28 @@ try {
   await click(page, 'Cancel');
   await click(page, /Switch test P21/);
   await expect(page.locator('.stage svg text').filter({ hasText: 'Home Lab' })).toBeVisible();
+  const rename = page.getByRole('button', { name: 'Rename label', exact: true });
+  const nameField = page.getByLabel('Label name', { exact: true });
+  await rename.click();
+  await nameField.fill('   ');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await nameField.press('Escape');
+  await expect(rename).toHaveText('Switch test');
+  await click(page, 'Text');
+  await click(page, 'Done');
+  const added = page.locator('.stage svg text').filter({ hasText: 'New text' });
+  await expect(added).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
+  await rename.click();
+  await nameField.fill('Switch cabinet');
+  await click(page, 'Save');
+  await expect(rename).toHaveText('Switch cabinet');
+  await click(page, 'Undo');
+  await expect(added).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
+  await expect(page.locator('.stage svg text').filter({ hasText: 'Home Lab' })).toBeVisible();
   await click(page, '‹ My library');
+  await expect(overview.getByRole('button', { name: /Switch cabinet P21 · Lab/ })).toBeVisible();
   await click(page, 'Seed project');
   await click(page, 'Seed conversation');
   await click(page, 'Seed label');

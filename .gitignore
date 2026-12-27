@@ -40,3 +40,26 @@ __screenshots__/
 # Playwright
 test-results/
 playwright-report/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Credentials and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+github-credentials
+.git-credentials
+
+# Local development data
+*.sqlite
+*.sqlite3
+*.db
+
+# Local agent configuration
+.pi/

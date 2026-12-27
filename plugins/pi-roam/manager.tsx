@@ -2,7 +2,6 @@ import { mayMake, type WorkspaceId } from '@earendil-works/pi-roam/v1';
 import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions';
 import {
   type ThingViewProps,
-  createPortal,
   useAction,
   useLinks,
   useMakeIn,
@@ -12,40 +11,12 @@ import {
   useThing,
   useWorkspace,
 } from '@earendil-works/pi-roam/v1/web';
-import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AllLabels, Manager, Label, type LabelId } from './contract.ts';
+import { CarnyPane } from './pane.tsx';
 import { SaveCopy } from './library.tsx';
-import { logo, managerCss, proof as renderProof } from './generated/studio.js';
+import { logo, proof as renderProof } from './generated/studio.js';
 
-// Keep the manager's typography, controls and responsive breakpoints local to its pane.
-function ManagerPane({ workspace }: { workspace: WorkspaceId }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [root, setRoot] = useState<ShadowRoot>();
-  useLayoutEffect(() => {
-    const element = host.current!;
-    const shadow = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(managerCss);
-    shadow.adoptedStyleSheets = [sheet];
-    setRoot(shadow);
-  }, []);
-  return (
-    <div
-      ref={host}
-      data-carny-manager=""
-      style={{
-        flex: '1 1 0',
-        minHeight: 240,
-        minWidth: 0,
-        height: '100%',
-        overflow: 'auto',
-        containerType: 'inline-size',
-      }}
-    >
-      {root && createPortal(<Index workspace={workspace} />, root)}
-    </div>
-  );
-}
 const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
   chat: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z M7 9h10M7 13h6',
@@ -78,7 +49,13 @@ export function ProjectLabels({ workspace, thing }: ThingViewProps<typeof Manage
   if (hold.kind !== 'ready')
     return <p>{hold.kind === 'failed' ? hold.error : 'Opening project…'}</p>;
   const row = hold.rows.find((r) => r.thing === thing);
-  return row ? <ManagerPane workspace={row.from ?? workspace} /> : <p>Manager unavailable.</p>;
+  return row ? (
+    <CarnyPane manager>
+      <Index workspace={row.from ?? workspace} />
+    </CarnyPane>
+  ) : (
+    <p>Manager unavailable.</p>
+  );
 }
 const placeFilter = {} as const;
 function Index({ workspace }: { workspace: WorkspaceId }) {

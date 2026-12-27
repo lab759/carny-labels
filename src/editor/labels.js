@@ -118,4 +118,10 @@ export function width(o) {
 export function height(o) {
   return o.size / (o.aspect || 1);
 }
-export const shapes = { rect: 1.6, line: 22, circle: 1 };
+export const shapes = [
+  { name: 'Rectangle', shape: 'rect', aspect: 1.6 },
+  { name: 'Square', shape: 'rect', aspect: 1 },
+  { name: 'Circle', shape: 'circle', aspect: 1 },
+  { name: 'Triangle', shape: 'triangle', aspect: 1 },
+  { name: 'Diamond', shape: 'diamond', aspect: 1 },
+];

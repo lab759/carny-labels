@@ -103,6 +103,7 @@ header {
   gap: 22px;
 }
 header img {
+  display: block;
   width: 148px;
 }
 .identity {
@@ -358,4 +359,86 @@ footer {
   .body {
     padding: 10px;
   }
+}
+
+/* Home app overview */
+.shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.shelf h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.shelf summary {
+  width: fit-content;
+  color: var(--teal);
+  font-weight: 600;
+  min-height: 36px;
+}
+.shelf summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.shelf details[open] summary::before {
+  transform: rotate(45deg);
+}
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
+  gap: 12px;
+}
+.shelf .proof,
+.preset {
+  display: grid;
+  justify-content: stretch;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.shelf .proof {
+  padding: 0 0 12px;
+  font-size: 15px;
+}
+.preset {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.preset:hover {
+  border-color: #9fcac6;
+}
+.preset .mat {
+  height: 92px;
+  padding: 10px;
+}
+.preset img {
+  max-height: 72px;
+}
+.shelf fieldset {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 10px 0 0;
+}
+.shelf .origin {
+  margin-left: 0;
+}
+.shelf .edit > div {
+  display: grid;
+  gap: 8px;
+}
+.shelf input[type='checkbox'] {
+  min-height: auto;
+  width: auto;
+}
+.shelf select,
+.shelf input {
+  max-width: 100%;
 }

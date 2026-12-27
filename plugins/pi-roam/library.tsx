@@ -17,10 +17,11 @@ import {
 import type { HomeTileProps } from '@earendil-works/pi-roam/v1/web/home';
 import { useLayoutEffect, useState, useEffect, useMemo } from 'react';
 import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions';
-import { Editor } from './editor.tsx';
+import { CarnyPane } from './pane.tsx';
+import { Editor, editorButton } from './editor.tsx';
 import { Manager, Personal, Label, LibraryApp, AllLabels, type LabelId } from './contract.ts';
 import { design, serialize, templates, parseLabel } from './generated/core/index.ts';
-import { proof } from './generated/studio.js';
+import { logo, proof } from './generated/studio.js';
 export function Tile({ onTile }: HomeTileProps) {
   useLayoutEffect(
     () =>
@@ -48,45 +49,10 @@ export function Tile({ onTile }: HomeTileProps) {
   );
   return null;
 }
-export const card = {
-  display: 'grid',
-  gap: 6,
-  padding: 12,
-  border: '1px solid #81999966',
-  borderRadius: 12,
-  background: 'transparent',
-  color: 'inherit',
-  cursor: 'pointer',
-  textAlign: 'left' as const,
-  minWidth: 0,
-  overflowWrap: 'anywhere' as const,
-};
-export const grid = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill,minmax(min(180px,100%),1fr))',
-  gap: 12,
-};
-export function Preview({ png }: { png: string }) {
+function Preview({ png }: { png: string }) {
   return (
-    <div
-      style={{
-        background: '#e7efef',
-        padding: 10,
-        borderRadius: 6,
-        height: 92,
-        display: 'grid',
-        placeItems: 'center',
-      }}
-    >
-      {png ? (
-        <img
-          style={{ maxHeight: 72, maxWidth: '100%' }}
-          alt=""
-          src={'data:image/png;base64,' + png}
-        />
-      ) : (
-        <span style={{ color: '#38615f' }}>No proof yet</span>
-      )}
+    <div className="mat">
+      {png ? <img alt="" src={'data:image/png;base64,' + png} /> : <small>No proof yet</small>}
     </div>
   );
 }
@@ -104,22 +70,26 @@ function Preset({ source, name, select }: { source: string; name: string; select
     };
   }, [source]);
   return (
-    <button style={card} onClick={select}>
+    <button className="preset" onClick={select}>
       <Preview png={png} />
       {name}
     </button>
   );
 }
-export function ManageLabel({ workspace, id }: { workspace: WorkspaceId; id: LabelId }) {
+export function ManageLabel({
+  workspace,
+  id,
+  themed = false,
+}: {
+  workspace: WorkspaceId;
+  id: LabelId;
+  themed?: boolean;
+}) {
   const links = useLinks();
   return (
     <a
-      style={{
-        display: 'inline-block',
-        fontSize: 12,
-        textDecoration: 'underline',
-        marginInline: 8,
-      }}
+      className="origin"
+      style={themed ? undefined : editorButton}
       href={links.href({ kind: 'thing', workspace, thing: id }, { kind: 'settings' })}
     >
       Manage label
@@ -133,7 +103,7 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
   const p = s ? parseLabel(JSON.parse(s.source)) : undefined;
   return (
     <>
-      <a style={card} href={links.href({ kind: 'thing', workspace, thing: id })}>
+      <a className="proof" href={links.href({ kind: 'thing', workspace, thing: id })}>
         <Preview png={s?.proof ?? ''} />
         <strong>{name}</strong>
         {s?.queued && <strong>Queued for print review · r{s.revision}</strong>}
@@ -141,8 +111,10 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
           {p?.device} · {p?.rows?.length || 1} label(s)
         </small>
       </a>
-      <ManageLabel workspace={workspace} id={id} />
-      {s && <SaveCopy source={s.source} name={name} />}
+      <div className="actions">
+        <ManageLabel themed workspace={workspace} id={id} />
+        {s && <SaveCopy themed source={s.source} name={name} />}
+      </div>
     </>
   );
 }
@@ -184,14 +156,12 @@ function Gallery({ open }: { open: (id: string) => void }) {
       <small>Saved to My library · private to your Pi account, not listed in Global.</small>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBlock: 12 }}>
         <input
-          style={card}
           placeholder="Optional label name"
           maxLength={150}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <select
-          style={card}
           aria-label="Preferred printer"
           value={device}
           onChange={(e) => {
@@ -208,7 +178,7 @@ function Gallery({ open }: { open: (id: string) => void }) {
         </select>
       </div>
       <div role="alert">{action.error}</div>
-      <div style={grid}>
+      <div className="presets">
         {presets.map(({ title, example, source }) => (
           <Preset
             key={device + title}
@@ -240,7 +210,16 @@ export function Library({ focus, route, path }: AppProps) {
     return (
       <PersonalEditor key={route.inner[1]} id={route.inner[1]} back={() => route.go(undefined)} />
     );
-  return <Shelf workspace={workspace} open={open} />;
+  return (
+    <CarnyPane>
+      <header>
+        <h1>
+          <img src={logo} alt="Carny Labels" />
+        </h1>
+      </header>
+      <Shelf workspace={workspace} open={open} />
+    </CarnyPane>
+  );
 }
 function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string) => void }) {
   const [query, search] = useState('');
@@ -265,115 +244,93 @@ function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string)
   const rows = shared.slice(offset, offset + 8);
   const names = useTargetNames({ workspaces: rows.map((r) => r.parent) });
   return (
-    <div style={{ height: '100%', overflow: 'auto', padding: 20 }}>
-      <div style={{ maxWidth: 1050, margin: 'auto', display: 'grid', gap: 20 }}>
-        <h1 style={{ fontWeight: 700, fontSize: 24 }}>Carny Labels</h1>
-        <ProjectPicker />
-        <Gallery open={open} />
-        <input
-          style={card}
-          type="search"
-          aria-label="Search labels"
-          placeholder="Search labels…"
-          value={query}
-          onChange={(e) => {
-            search(e.target.value);
-            setOffset(0);
-            show(12);
-          }}
-        />
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <h2>My library · {filtered.length}</h2>
-          <select
-            style={card}
-            aria-label="Filter by folder"
-            value={folder}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">All folders</option>
-            {folders.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-        </div>
-        {personal.kind === 'ready' ? (
-          <div style={grid}>
-            {filtered.slice(0, limit).map((row) => (
-              <PersonalCard key={row.id} {...row} open={open} />
-            ))}
-            {!filtered.length &&
-              (entries.length
-                ? 'No matching labels.'
-                : 'Choose a template or save a copy from a conversation.')}
-          </div>
-        ) : personal.kind === 'failed' ? (
-          personal.error
-        ) : (
-          'Loading library…'
-        )}
-        {filtered.length > limit && (
-          <button style={card} onClick={() => show(limit + 12)}>
-            More personal labels
-          </button>
-        )}
-        <h2>Pi Roam labels · this place and below</h2>
-        <small>
-          These live outside My library. Saving a private copy leaves the original in place. Manage
-          label opens its move and delete controls.
-        </small>
-        {labels.kind === 'ready' ? (
-          <>
-            <div style={grid}>
-              {rows.map((row) => (
-                <div key={row.row}>
-                  <Saved workspace={row.parent} id={row.row as LabelId} name={row.name} />
-                  <small style={{ display: 'block' }}>
-                    Saved in:{' '}
-                    {root.kind === 'ready' && row.parent === root.held.data.info.workspace
-                      ? 'Global'
-                      : names.workspaces.get(row.parent)?.name}
-                  </small>
-                </div>
-              ))}
-              {!rows.length && 'No labels here yet.'}
-            </div>
-            <div style={{ display: 'flex', gap: 12 }}>
-              {offset > 0 && (
-                <button style={card} onClick={() => setOffset(offset - 8)}>
-                  Previous
-                </button>
-              )}
-              {offset + 8 < shared.length ? (
-                <button style={card} onClick={() => setOffset(offset + 8)}>
-                  Next
-                </button>
-              ) : (
-                labels.moreAfter && (
-                  <button style={card} onClick={() => action.run((ctx) => labels.more(ctx))}>
-                    Load more
-                  </button>
-                )
-              )}
-            </div>
-          </>
-        ) : labels.kind === 'failed' ? (
-          labels.error
-        ) : labels.kind === 'loading' ? (
-          'Loading…'
-        ) : (
-          'Library unavailable'
-        )}
+    <div className="body shelf">
+      <ProjectPicker />
+      <Gallery open={open} />
+      <input
+        type="search"
+        aria-label="Search labels"
+        placeholder="Search labels…"
+        value={query}
+        onChange={(e) => {
+          search(e.target.value);
+          setOffset(0);
+          show(12);
+        }}
+      />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+        <h2>My library · {filtered.length}</h2>
+        <select
+          aria-label="Filter by folder"
+          value={folder}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">All folders</option>
+          {folders.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
       </div>
+      {personal.kind === 'ready' ? (
+        <div className="cards">
+          {filtered.slice(0, limit).map((row) => (
+            <PersonalCard key={row.id} {...row} open={open} />
+          ))}
+          {!filtered.length &&
+            (entries.length
+              ? 'No matching labels.'
+              : 'Choose a template or save a copy from a conversation.')}
+        </div>
+      ) : personal.kind === 'failed' ? (
+        personal.error
+      ) : (
+        'Loading library…'
+      )}
+      {filtered.length > limit && (
+        <button onClick={() => show(limit + 12)}>More personal labels</button>
+      )}
+      <h2>Pi Roam labels · this place and below</h2>
+      <small>
+        These live outside My library. Saving a private copy leaves the original in place. Manage
+        label opens its move and delete controls.
+      </small>
+      {labels.kind === 'ready' ? (
+        <>
+          <div className="cards">
+            {rows.map((row) => (
+              <article key={row.row}>
+                <Saved workspace={row.parent} id={row.row as LabelId} name={row.name} />
+                <small style={{ display: 'block' }}>
+                  Saved in:{' '}
+                  {root.kind === 'ready' && row.parent === root.held.data.info.workspace
+                    ? 'Global'
+                    : names.workspaces.get(row.parent)?.name}
+                </small>
+              </article>
+            ))}
+            {!rows.length && 'No labels here yet.'}
+          </div>
+          <div style={{ display: 'flex', gap: 12 }}>
+            {offset > 0 && <button onClick={() => setOffset(offset - 8)}>Previous</button>}
+            {offset + 8 < shared.length ? (
+              <button onClick={() => setOffset(offset + 8)}>Next</button>
+            ) : (
+              labels.moreAfter && (
+                <button onClick={() => action.run((ctx) => labels.more(ctx))}>Load more</button>
+              )
+            )}
+          </div>
+        </>
+      ) : labels.kind === 'failed' ? (
+        labels.error
+      ) : labels.kind === 'loading' ? (
+        'Loading…'
+      ) : (
+        'Library unavailable'
+      )}
     </div>
   );
 }
-export const textButton = {
-  cursor: 'pointer',
-  textDecoration: 'underline',
-  fontSize: 13,
-  padding: 5,
-  color: 'inherit',
-};
 export function SaveCopy({
   name,
   source,
@@ -392,7 +349,7 @@ export function SaveCopy({
   return (
     <>
       <button
-        style={themed ? undefined : textButton}
+        style={themed ? undefined : editorButton}
         disabled={action.pending || saved === source}
         onClick={async () => {
           const result = await action.run((ctx) => write.create({ name, source, folder: '' }, ctx));
@@ -403,7 +360,7 @@ export function SaveCopy({
       </button>
       {!!label.rows?.length && (
         <button
-          style={themed ? undefined : textButton}
+          style={themed ? undefined : editorButton}
           disabled={action.pending || saved === source}
           onClick={async () => {
             const result = await action.run((ctx) =>
@@ -427,14 +384,133 @@ function PersonalEditor({ id, back }: { id: string; back: () => void }) {
   const data = hold.kind === 'ready' ? hold.held.data : undefined;
   const snapshot = data?.current[0];
   const item = data?.list.find((row) => row.id === id);
+  const write = hold.kind === 'ready' ? hold.held.can.write : undefined;
+  const action = useAction(write);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const cancel = () => {
+    setDraft(null);
+    setError('');
+  };
+  async function saveName() {
+    const name = draft?.trim();
+    if (!name || !item || !write || action.pending) return;
+    if (name === item.name) return cancel();
+    const result = await action.run((ctx) =>
+      write.organize({ name, folder: item.folder, revision: item.revision }, ctx),
+    );
+    if (result.kind === 'done') cancel();
+    else if (result.kind === 'failed') setError(result.error);
+  }
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-      <div style={{ padding: '6px 12px' }}>
-        <button style={textButton} onClick={back}>
-          ‹ My library
-        </button>{' '}
-        <strong>{item?.name}</strong>
+      <div
+        style={{
+          padding: '6px 12px',
+          background: '#f5f8f8',
+          color: '#203638',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        {draft !== null && write && item ? (
+          <form
+            style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', minWidth: 0 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveName();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !action.pending) {
+                e.preventDefault();
+                cancel();
+              }
+            }}
+          >
+            <input
+              aria-label="Label name"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              maxLength={160}
+              value={draft}
+              disabled={action.pending}
+              onChange={(e) => setDraft(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: 32,
+                boxSizing: 'border-box',
+                fontSize: 16,
+                padding: '0 9px',
+                border: '1px solid #007972',
+                borderRadius: 9,
+                background: 'white',
+                color: '#203638',
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!draft.trim() || action.pending}
+              style={{
+                ...editorButton,
+                color: 'white',
+                background: '#007972',
+                opacity: !draft.trim() || action.pending ? 0.5 : 1,
+              }}
+            >
+              Save
+            </button>
+            <button type="button" disabled={action.pending} style={editorButton} onClick={cancel}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <>
+            <button style={editorButton} onClick={back}>
+              ‹ My library
+            </button>
+            {item && write ? (
+              <button
+                aria-label="Rename label"
+                title="Rename label"
+                onClick={() => setDraft(item.name)}
+                style={{
+                  ...editorButton,
+                  minWidth: 0,
+                  gap: 8,
+                  background: 'transparent',
+                  borderColor: 'transparent',
+                }}
+              >
+                <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: '#203638' }}>
+                  {item.name}
+                </strong>
+                <svg
+                  width="16"
+                  height="16"
+                  style={{ flexShrink: 0 }}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4" />
+                </svg>
+              </button>
+            ) : (
+              <strong>{item?.name}</strong>
+            )}
+          </>
+        )}
       </div>
+      {error && (
+        <div role="alert" style={{ color: '#a52a35', background: '#fff0ee', padding: 8 }}>
+          {error}
+        </div>
+      )}
       {hold.kind === 'ready' && snapshot ? (
         <Editor personal snapshot={snapshot} write={hold.held.can.write} />
       ) : hold.kind === 'failed' ? (
@@ -466,8 +542,8 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
     [editFolder, move] = useState(folder);
   const [expected, captureRevision] = useState(revision);
   return (
-    <div>
-      <button style={{ ...card, width: '100%' }} onClick={() => open(id)}>
+    <article>
+      <button className="proof" onClick={() => open(id)}>
         <Preview png={snapshot?.proof ?? ''} />
         <strong>{name}</strong>
         <small>
@@ -476,14 +552,10 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
         {queued && <strong>Queued for print review · r{revision}</strong>}
       </button>
       {write && snapshot && (
-        <fieldset
-          style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-          disabled={action.pending}
-        >
+        <fieldset className={mode ? 'edit' : 'actions'} disabled={action.pending}>
           {!mode && (
             <>
               <button
-                style={textButton}
                 onClick={() => {
                   rename(name);
                   move(folder);
@@ -494,7 +566,6 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
                 Organise
               </button>
               <button
-                style={textButton}
                 onClick={async () => {
                   await action.run((ctx) =>
                     write.create(
@@ -506,11 +577,9 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
               >
                 Duplicate
               </button>
-              <button style={textButton} onClick={() => set('chat')}>
-                Open in conversation
-              </button>
+              <button onClick={() => set('chat')}>Open in conversation</button>
               <button
-                style={textButton}
+                className="danger"
                 onClick={() => {
                   captureRevision(revision);
                   set('delete');
@@ -523,14 +592,12 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
           {mode === 'edit' && (
             <div style={{ display: 'grid', gap: 5 }}>
               <input
-                style={card}
                 maxLength={160}
                 aria-label="Label name"
                 value={editName}
                 onChange={(e) => rename(e.target.value)}
               />
               <input
-                style={card}
                 maxLength={64}
                 aria-label="Folder"
                 placeholder="Folder (optional)"
@@ -538,7 +605,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
                 onChange={(e) => move(e.target.value)}
               />
               <button
-                style={textButton}
+                className="primary"
                 disabled={!editName.trim()}
                 onClick={async () => {
                   const r = await action.run((ctx) =>
@@ -558,7 +625,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
             <div>
               Delete “{name}” from My library on all your devices? This cannot be undone.{' '}
               <button
-                style={textButton}
+                className="danger"
                 onClick={() => action.run((ctx) => write.remove({ revision: expected }, ctx))}
               >
                 Confirm delete
@@ -566,15 +633,11 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
             </div>
           )}
           {mode === 'chat' && <CopyToChat key={revision} name={name} source={snapshot.source} />}
-          {mode && (
-            <button style={textButton} onClick={() => set('')}>
-              Cancel
-            </button>
-          )}
+          {mode && <button onClick={() => set('')}>Cancel</button>}
         </fieldset>
       )}
       <div role="alert">{action.error}</div>
-    </div>
+    </article>
   );
 }
 const destinations = { makes: Label } as const;
@@ -605,7 +668,7 @@ function CopyToChat({ name, source }: { name: string; source: string }) {
         </label>
       )}
       <select
-        style={{ ...card, width: '100%' }}
+        style={{ width: '100%' }}
         aria-label="Conversation"
         value={target}
         onChange={(e) => pick(e.target.value)}
@@ -619,7 +682,7 @@ function CopyToChat({ name, source }: { name: string; source: string }) {
       </select>
       {places.kind === 'ready' && !sessions.length && <small>No writable conversations.</small>}
       <button
-        style={textButton}
+        className="primary"
         disabled={!selected || action.pending}
         onClick={async () => {
           if (!selected) return;
@@ -659,14 +722,14 @@ function ProjectPicker() {
   const selected = projects.find((p) => p.workspace === choice);
   return (
     <details>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Project label managers</summary>
+      <summary>Project label managers</summary>
       <p style={{ fontSize: 13, marginBlock: 8 }}>
         One optional manager per project. It lists existing labels without copying them.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <select
           aria-label="Choose project"
-          style={{ ...card, maxWidth: '100%' }}
+          style={{ maxWidth: '100%' }}
           value={choice}
           onChange={(e) => choose(e.target.value)}
         >
@@ -695,7 +758,7 @@ function ManagerLink({ workspace }: { workspace: WorkspaceId }) {
   const row = hold.rows[0];
   if (row)
     return (
-      <a style={card} href={links.href({ kind: 'thing', workspace, thing: row.thing })}>
+      <a className="primary" href={links.href({ kind: 'thing', workspace, thing: row.thing })}>
         Open manager
       </a>
     );
@@ -704,7 +767,7 @@ function ManagerLink({ workspace }: { workspace: WorkspaceId }) {
   return (
     <>
       <button
-        style={card}
+        className="primary"
         disabled={action.pending}
         onClick={async () => {
           const r = await action.run((ctx) =>
