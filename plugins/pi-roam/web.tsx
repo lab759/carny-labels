@@ -116,7 +116,11 @@ function Editor({ held }: Props) {
       </div>
     );
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 260 }}>
+    // Coding tabs are flex columns with min-height, not a definite percentage height.
+    <div
+      data-carny-editor=""
+      style={{ display: 'flex', flexDirection: 'column', flex: '1 0 0px', minHeight: 360 }}
+    >
       <div role="status" style={{ fontSize: 12, padding: '4px 10px' }}>
         Carny Labels · r{snapshot.revision} · {state.message}
         {snapshot.proof && ' · Proof ready'}{' '}

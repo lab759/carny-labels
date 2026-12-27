@@ -42,3 +42,15 @@ it('adds addressable layers and maintains identities across stock changes', () =
   });
   expect(() => edit(q, [{ target: 'note', add: true, text: 'B' }])).toThrow();
 });
+it('keeps the artwork size when cycling between portrait and landscape printers', () => {
+  for (const device of ['P21', 'PM220']) {
+    const p = design({ device, title: 'Network Switch' });
+    let result = p;
+    for (let i = 0; i < 4; i++)
+      result = retarget(retarget(result, device === 'P21' ? 'PM220' : 'P21'), device);
+    result.doc.items.forEach((item, i) => {
+      for (const key of ['size', 'x', 'y'] as const)
+        expect(item[key]).toBeCloseTo(p.doc.items[i]![key], 8);
+    });
+  }
+});

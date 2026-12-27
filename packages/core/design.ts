@@ -89,6 +89,12 @@ export function fit(p: Payload) {
     o.size = Math.max(1, Math.floor(o.size * Math.min(1, space / Math.max(1, extent(o, p)))));
   }
 }
+function layerBox(o: Item, p: Payload) {
+  return rotatedBox(
+    { x: o.x, y: o.y, width: extent(o, p), height: 'aspect' in o ? o.size / o.aspect : o.size },
+    o.angle,
+  );
+}
 export function warnings(p: Payload) {
   const { width, height } = bounds(p);
   const issues: string[] = [];
@@ -97,10 +103,7 @@ export function warnings(p: Payload) {
     issues.push('Batch data required');
   for (const o of p.doc.items) {
     const key = o.role ?? o.id;
-    const b = rotatedBox(
-      { x: o.x, y: o.y, width: extent(o, p), height: 'aspect' in o ? o.size / o.aspect : o.size },
-      o.angle,
-    );
+    const b = layerBox(o, p);
     if (b.width / 2 > Math.min(o.x, width - o.x) || b.height / 2 > Math.min(o.y, height - o.y))
       issues.push(`${key}: possible clipping`);
     if ('text' in o && o.size < 9) issues.push(`${key}: small text`);
@@ -161,7 +164,17 @@ export function retarget(source: Payload, device: string) {
   const p = parseLabel({ ...source, version, device });
   const before = bounds(source),
     after = bounds(p);
-  const scale = Math.min(after.width / before.width, after.height / before.height);
+  // Preserve the fraction of stock occupied by the artwork, not the blank
+  // space around it. Fitting the entire old sheet compounds shrinkage each trip.
+  let width = 0,
+    height = 0;
+  for (const item of source.doc.items) {
+    const b = layerBox(item, source);
+    width = Math.max(width, 2 * Math.abs(b.x - before.width / 2) + b.width);
+    height = Math.max(height, 2 * Math.abs(b.y - before.height / 2) + b.height);
+  }
+  const coverage = (side: typeof before) => Math.max(width / side.width, height / side.height);
+  const scale = width ? coverage(before) / coverage(after) : 1;
   for (const o of p.doc.items) {
     o.x = after.width / 2 + (o.x - before.width / 2) * scale;
     o.y = after.height / 2 + (o.y - before.height / 2) * scale;

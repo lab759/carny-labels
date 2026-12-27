@@ -51,6 +51,23 @@ try {
   await expect(station.getByText('Queued for review · clear')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
   await station.close();
+  // Reproduce Coding's .areaView: a column with a minimum but no fixed height.
+  await page.setViewportSize({ width: 710, height: 1290 });
+  const editor = page.locator('[data-carny-editor]');
+  await editor.evaluate((el) => {
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText =
+      'display:flex;flex-direction:column;min-height:1200px;padding:12px 16px;box-sizing:border-box';
+    el.before(wrapper);
+    wrapper.appendChild(el);
+  });
+  await expect
+    .poll(async () => (await page.locator('.studio').boundingBox()).height)
+    .toBeGreaterThan(1100);
+  await expect
+    .poll(async () => (await page.locator('.studio .paper').boundingBox()).width)
+    .toBeGreaterThan(550);
+  await editor.evaluate((el) => el.parentElement.replaceWith(el));
   // Reproduce a shallow side-by-side pane, including the surrounding Pi chrome.
   await page.setViewportSize({ width: 710, height: 405 });
   const paper = page.locator('.studio .paper');

@@ -320,7 +320,11 @@ function split(mode) {
   commit();
 }
 function setPrinter(e) {
-  if (host) designs.value[e.target.value] = retarget(payload.value, e.target.value).doc;
+  if (host)
+    designs.value[e.target.value] = retarget(
+      { ...payload.value, rows: rows.value },
+      e.target.value,
+    ).doc;
   else rows.value = [];
   device.value = e.target.value;
   pick(-1);
