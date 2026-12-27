@@ -4,6 +4,10 @@
 
 Local-first label designer for **Nelko P21 and PM220** thermal printers. Use a template or a blank label, add text, icons, shapes, borders, images or codes, and inspect the monochrome output before printing. No account or server-side rendering required.
 
+## Pi Roam plugin
+
+To use the same editor inside Pi Roam, see [installation, chat examples and tests](plugins/pi-roam/README.md). Run `pnpm run plugin` from the root to build the plugin, then `pi-roam plugin check ./plugins/pi-roam`. The plugin is optional. Shared labels and batch data live on your Pi; standalone drafts remain browser-local.
+
 ## Try it
 
 - Use **Fabric** and **SVG** to compare interaction on the same document. Drag to move, use the handles or properties for size and rotation, and double-click text to focus the text field. On small screens tap **Edit**. Icons includes basic shapes; **Insert** accepts PNG, JPG, static SVG (rasterized on import), QR, Code 128, EAN-13 and UPC-A.
