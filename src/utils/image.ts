@@ -1,50 +1,45 @@
-// Adapted from https://github.com/ticky/canvas-dither
-
+// Flatten transparency on white paper before computing perceived brightness.
 export function convertToGreyscaleByLuminance(data: ImageDataArray) {
-  for (var i = 0; i <= data.length; i += 4) {
-    data[i] =
-      data[i + 1] =
-      data[i + 2] =
-        Math.round((data[i] ?? 0) * 0.21 + (data[i + 1] ?? 0) * 0.71 + (data[i + 2] ?? 0) * 0.07);
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = data[i]! * 0.2126 + data[i + 1]! * 0.7152 + data[i + 2]! * 0.0722;
+    data[i] = data[i + 1] = data[i + 2] = Math.round(255 + ((luma - 255) * data[i + 3]!) / 255);
+    data[i + 3] = 255;
   }
   return data;
 }
 
+// Atkinson diffusion. Keep fractional errors and never wrap across scan lines.
 export function ditherWithAtkinson(
   data: ImageDataArray,
-  imageWidth: number,
-  drawColour: boolean,
-): ImageDataArray {
-  let skipPixels = 4;
-
-  if (!drawColour) drawColour = false;
-
-  if (drawColour == true) skipPixels = 1;
-
-  let imageLength = data.length;
-
-  for (let currentPixel = 0; currentPixel <= imageLength; currentPixel += skipPixels) {
-    let newPixelColour = 0;
-    if ((data[currentPixel] ?? 0) <= 128) {
-      newPixelColour = 0;
-    } else {
-      newPixelColour = 255;
+  width: number,
+  drawColour = false,
+  threshold = 128,
+) {
+  if (!Number.isInteger(width) || width <= 0 || data.length % (width * 4))
+    throw new Error('Invalid image dimensions');
+  const n = data.length / 4;
+  const errors = new Float32Array(n);
+  for (let c = 0; c < (drawColour ? 3 : 1); c++) {
+    errors.fill(0);
+    function add(i: number, e: number) {
+      if (i < n) errors[i] = errors[i]! + e;
     }
-
-    let err = Math.round(((data[currentPixel] ?? 0) - newPixelColour) / 8);
-    data[currentPixel] = newPixelColour;
-
-    data[currentPixel + 4] = (data[currentPixel + 4] ?? 0) + err;
-    data[currentPixel + 8] = (data[currentPixel + 8] ?? 0) + err;
-    data[currentPixel + 4 * imageWidth - 4] = (data[currentPixel + 4 * imageWidth - 4] ?? 0) + err;
-    data[currentPixel + 4 * imageWidth] = (data[currentPixel + 4 * imageWidth] ?? 0) + err;
-    data[currentPixel + 4 * imageWidth + 4] = (data[currentPixel + 4 * imageWidth + 4] ?? 0) + err;
-    data[currentPixel + 8 * imageWidth] = (data[currentPixel + 8 * imageWidth] ?? 0) + err;
-
-    if (drawColour == false) {
-      data[currentPixel + 1] = data[currentPixel + 2] = data[currentPixel] ?? 0;
+    for (let i = 0; i < n; i++) {
+      const x = i % width;
+      const v = data[i * 4 + c]! + errors[i]!;
+      const level = v < threshold ? 0 : 255;
+      data[i * 4 + c] = level;
+      if (!drawColour) data[i * 4 + 1] = data[i * 4 + 2] = level;
+      const e = (v - level) / 8;
+      if (x + 1 < width) {
+        add(i + 1, e);
+        add(i + width + 1, e);
+      }
+      if (x + 2 < width) add(i + 2, e);
+      if (x > 0) add(i + width - 1, e);
+      add(i + width, e);
+      add(i + 2 * width, e);
     }
   }
-
   return data;
 }

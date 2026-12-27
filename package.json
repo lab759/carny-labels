@@ -7,38 +7,45 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
+    "test": "vitest run src --maxWorkers=1",
+    "test:e2e": "playwright test",
     "dev": "vite --host",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
+    "standalone": "node scripts/standalone.mjs",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint": "oxlint --type-aware src/",
-    "format": "prettier --write --experimental-cli src/"
+    "format": "prettier --write --experimental-cli src/",
+    "plugin": "node scripts/plugin.mjs",
+    "test:roam": "node scripts/roam-smoke.mjs"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.1.18",
-    "@vueuse/core": "^14.1.0",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "fabric": "^7.0.0",
-    "lucide-vue-next": "^0.562.0",
-    "tailwind-merge": "^3.4.0",
-    "tailwindcss": "^4.1.18",
-    "vue": "^3.5.26",
-    "vue-router": "^4.6.4"
+    "@lucide/vue": "^1.96.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vueuse/core": "^15.1.0",
+    "jsbarcode": "^3.12.3",
+    "qrcode": "^1.5.4",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@tsconfig/node24": "^24.0.3",
-    "@types/node": "^24.10.4",
-    "@vitejs/plugin-vue": "^6.0.3",
-    "@vue/tsconfig": "^0.8.1",
+    "@playwright/test": "^1.66.1",
+    "@tsconfig/node24": "^24.0.6",
+    "@types/node": "^24.19.5",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/tsconfig": "^0.9.1",
     "npm-run-all2": "^8.0.4",
-    "oxlint": "^1.36.0",
-    "oxlint-tsgolint": "^0.10.1",
-    "prettier": "3.7.4",
-    "typescript": "~5.9.3",
-    "vite": "npm:rolldown-vite@latest",
-    "vite-plugin-vue-devtools": "^8.0.5",
-    "vue-tsc": "^3.2.1"
-  }
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "3.10.3",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.6",
+    "vite-plugin-vue-devtools": "^8.2.1",
+    "vitest": "^4.1.12",
+    "vue-tsc": "^3.4.5"
+  },
+  "packageManager": "pnpm@10.34.10"
 }
