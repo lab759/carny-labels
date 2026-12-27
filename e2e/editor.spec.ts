@@ -6,7 +6,11 @@ const textInput = (page: Page) => page.getByRole('textbox', { name: 'Text', exac
 
 async function selectLayer(page: Page, name: string) {
   const layers = page.locator('.layers');
-  if (!(await layers.isVisible())) await button(page, /^(Layers|Edit)$/).click();
+  if (!(await layers.isVisible())) {
+    if (!(await button(page, 'Layers').isVisible()))
+      await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
+    await button(page, 'Layers').click();
+  }
   await layers.getByRole('button', { name, exact: true }).click();
   await expect(textInput(page)).toHaveValue(name);
 }
@@ -212,10 +216,16 @@ test('the installed shell and lazy insert panel load offline', async ({ page, co
   await expect(page.locator('.layers')).toContainText('Barcode');
 });
 
+async function switchDrawer(page: Page, action: string) {
+  await page.locator('.props').getByTitle('Done').click();
+  await page.locator('.selection-dock').getByRole('button', { name: action, exact: true }).click();
+}
+
 test('arrange multiple layers and move the selection together', async ({ page, isMobile }) => {
   if (isMobile) await button(page, 'Layers').click();
   await page.getByLabel('Select layer 1').check();
   await page.getByLabel('Select layer 2').check();
+  if (isMobile) await switchDrawer(page, 'Align');
   await button(page, 'Align top').click();
   const selected = page.locator('.hit.selected');
   await expect(selected).toHaveCount(2);
@@ -223,10 +233,12 @@ test('arrange multiple layers and move the selection together', async ({ page, i
     nodes.map((el) => el.getBoundingClientRect().top),
   );
   expect(Math.abs(a - b)).toBeLessThan(1);
+  if (isMobile) await switchDrawer(page, 'Order');
   await button(page, 'Move up').click();
   await expect(page.locator('.layer-entry').first()).toContainText('House Blend');
   await button(page, 'Send to back').click();
   await expect(page.locator('.layer-entry').last()).toContainText('Coffee');
+  if (isMobile) await switchDrawer(page, 'Align');
   await page.getByLabel('Align to', { exact: true }).selectOption('label');
   await button(page, 'Center vertically').click();
   const bounds = await selected.evaluateAll((nodes) =>
@@ -239,6 +251,7 @@ test('arrange multiple layers and move the selection together', async ({ page, i
         (art.y + art.height / 2),
     ),
   ).toBeLessThan(1);
+  if (isMobile) await switchDrawer(page, 'Order');
   await button(page, 'Select all').click();
   await expect(selected).toHaveCount(3);
   await button(page, 'Clear').click();
@@ -300,10 +313,18 @@ test('split copies are linked and rotate view does not change the PNG', async ({
 test('layer grouping, locking, spacing and drag reorder', async ({ page, isMobile }) => {
   if (isMobile) await button(page, 'Layers').click();
   await button(page, 'Select all').click();
+  if (isMobile) await switchDrawer(page, 'Align');
   await page.getByTitle('Distribute horizontally').click();
-  await button(page, 'Group (3)').click();
-  await expect(page.locator('.layer-entry')).toHaveCount(1);
-  await button(page, 'Ungroup (3)').click();
+  if (isMobile) {
+    await switchDrawer(page, 'Group');
+    await expect(page.locator('.layer-entry')).toHaveCount(1);
+    await button(page, 'Ungroup').click();
+    await button(page, 'Order').click();
+  } else {
+    await button(page, 'Group (3)').click();
+    await expect(page.locator('.layer-entry')).toHaveCount(1);
+    await button(page, 'Ungroup (3)').click();
+  }
   await button(page, 'Clear').click();
   await button(page, 'Lock Coffee').click();
   await button(page, 'Select all').click();
@@ -424,6 +445,11 @@ test('single tap shows contextual actions without enabling multi-select', async 
   ]);
   await expect(page.locator('.multi-bar')).toHaveCount(0);
   await button(page, 'Edit').tap();
+  const drawer = page.locator('.props');
+  await expect(drawer.getByRole('heading', { name: 'Edit text' })).toBeVisible();
+  await expect(
+    drawer.locator('.arrange,.layers:visible,[title=Delete],[title=Duplicate]'),
+  ).toHaveCount(0);
   await expect(textInput(page)).toHaveValue('House Blend');
   await page.getByTitle('Done').tap();
   await button(page, 'Copy').tap();

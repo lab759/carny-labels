@@ -73,3 +73,6 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 - [x] Focused single-worker Chromium checks: desktop rectangle and both renderer drags, emulated touch long-press, toggling through zero, alignment, duplication, rotation, zoom, drag and split rectangle. Production build and editor lint passed.
 - [ ] Check hold delay, haptics, and target sizes on a physical phone.
 - [x] Contextual mobile toolbar on a single tap: Edit, Align, Order, Copy and Delete. Blank space restores creation tools. Three targeted mobile tests passed (single tap, long press, CSV workflow).
+
+## Follow-up — focused mobile drawers
+- [x] Object-specific Edit title and properties only. Align handles positioning and distribution, Order combines stacking and the layer list, and Layers handles selection, grouping and locking. Desktop keeps the combined sidebar. Five targeted mobile browser checks passed with one worker.

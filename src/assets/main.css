@@ -919,3 +919,19 @@ select:focus-visible {
     }
   }
 }
+@media (max-width: 960px) {
+  .studio .props > .row:first-child > button {
+    color: var(--teal);
+  }
+  .studio .props:not(.multi-sheet) .layers {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .studio .props:not(.multi-sheet) .layers h3 {
+    display: none;
+  }
+  .studio .props:not(.multi-sheet) .layers .row {
+    justify-content: flex-end;
+  }
+}

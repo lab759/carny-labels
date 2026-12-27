@@ -115,6 +115,20 @@ const designs = ref({ P21: make(0, false), PM220: make(1, true) }),
   textInput = ref(),
   area = ref(),
   mag = ref(1);
+const editTitle = computed(() => {
+  const item = obj.value;
+  if (!item) return 'Properties';
+  if ('text' in item) return 'Edit text';
+  if (item.icon) return 'Edit icon';
+  if (item.shape) return item.shape === 'rect' ? 'Edit rectangle' : `Edit ${item.shape}`;
+  if (item.name === 'QR code') return 'Edit QR code';
+  if (item.name === 'Barcode') return 'Edit barcode';
+  return 'Edit image';
+});
+function selectLayer(i, event) {
+  pick(i, event);
+  if (compact.value && sheet.value === 'layers' && obj.value) sheet.value = 'properties';
+}
 const turn = ref(0);
 const view = computed(() =>
   turn.value % 2 ? { width: full.value.height, height: full.value.width } : full.value,
@@ -325,7 +339,7 @@ function shift(indices, dx, dy) {
 function edit(i) {
   if (i < 0) return;
   pick(i);
-  sheet.value = compact.value ? 'properties' : '';
+  sheet.value = compact.value ? (obj.value ? 'properties' : 'layers') : '';
   nextTick(() => textInput.value?.select());
 }
 function resetZoom() {
@@ -620,32 +634,30 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           >
             <component :is="tabs[i]" />{{ name }}</button
           ><button @click="addText"><Type />Text</button
-          ><button @click="sheet = 'properties'"><Layers />Layers</button>
+          ><button @click="sheet = 'layers'"><Layers />Layers</button>
         </div>
       </section>
-      <aside v-if="compact && ['align', 'order'].includes(sheet)" class="multi-sheet">
+      <aside
+        v-show="!compact || ['properties', 'layers', 'align', 'order'].includes(sheet)"
+        class="props"
+        :class="{ 'multi-sheet': compact && ['align', 'order'].includes(sheet) }"
+      >
         <div class="row">
-          <h2>{{ selection.length }} selected</h2>
-          <button @click="sheet = ''">Done</button>
+          <h2>
+            {{
+              !compact
+                ? 'Properties'
+                : sheet === 'layers'
+                  ? 'Layers'
+                  : sheet === 'properties'
+                    ? editTitle
+                    : `${selection.length} selected`
+            }}
+          </h2>
+          <button v-if="compact" @click="sheet = ''" title="Done"><Check />Done</button>
         </div>
-        <Arrange
-          :mode="sheet"
-          :items="doc.items"
-          :turn
-          :selection
-          :w
-          :h
-          @order="reorder"
-          @align="arrange"
-        />
-      </aside>
-      <aside v-show="!compact || sheet === 'properties'" class="props">
-        <div class="row">
-          <h2>Properties</h2>
-          <button v-if="compact" @click="sheet = ''" title="Done"><Check /></button>
-        </div>
-        <template v-if="obj"
-          ><div class="row">
+        <template v-if="obj && (!compact || sheet === 'properties')">
+          <div v-if="!compact" class="row">
             <strong>{{ obj.icon || obj.name || obj.shape || 'Text' }}</strong>
             <div>
               <button
@@ -696,21 +708,22 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             /></label>
           </div>
         </template>
-        <div v-else-if="selection.length" class="row">
+        <div v-else-if="selection.length > 1 && (!compact || sheet === 'layers')" class="row">
           <button class="group-tool" @click="groupSelection">
             <component :is="selectedGroups.length === 1 ? Ungroup : Group" />{{
               selectedGroups.length === 1 ? 'Ungroup' : 'Group'
             }}
             ({{ selection.length }})</button
-          ><button title="Duplicate selection" @click="duplicate"><Copy /></button
-          ><button title="Delete selection" @click="remove"><Trash2 /></button>
+          ><button v-if="!compact" title="Duplicate selection" @click="duplicate"><Copy /></button
+          ><button v-if="!compact" title="Delete selection" @click="remove"><Trash2 /></button>
         </div>
-        <div class="hint" v-else>
+        <div class="hint" v-else-if="!compact">
           <MousePointer2 /><strong>Select an element</strong>
           <p>Choose an item on the label or in Layers to edit its properties.</p>
         </div>
         <Arrange
-          v-if="selection.length"
+          v-if="selection.length && (!compact || sheet === 'align' || sheet === 'order')"
+          :mode="compact ? sheet : undefined"
           :items="doc.items"
           :turn
           :selection
@@ -720,10 +733,11 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           @align="arrange"
         />
         <LayerList
+          v-show="!compact || sheet === 'layers' || sheet === 'order'"
           :doc
           :selection
           :compact
-          @select="pick"
+          @select="selectLayer"
           @toggle="toggle"
           @all="selectAll"
           @clear="selection = []"
