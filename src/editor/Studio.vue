@@ -49,6 +49,7 @@ import BatchPanel from '../batch/BatchPanel.vue';
 import LibraryPanel from '../library/LibraryPanel.vue';
 import { loadDraft, saveDraft } from '../library/storage';
 import { renderJobs } from './raster';
+import { identify } from '../../packages/core/document';
 const modal = ref(''),
   rows = ref([]),
   saved = ref(''),
@@ -172,6 +173,7 @@ const snapshot = () => JSON.stringify([device.value, designs.value]);
 const stack = ref([snapshot()]),
   cursor = ref(0);
 function commit() {
+  identify(doc.value.items);
   const data = snapshot();
   if (data === stack.value[cursor.value]) return;
   stack.value.splice(++cursor.value, Infinity, data);
@@ -216,6 +218,8 @@ function duplicate() {
     .sort((a, b) => a - b)
     .map((i) => {
       const copy = { ...items[i] };
+      delete copy.id;
+      delete copy.role;
       if (copy.group) {
         if (!remap.has(copy.group)) remap.set(copy.group, ++nextId);
         copy.group = remap.get(copy.group);

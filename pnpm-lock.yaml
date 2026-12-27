@@ -86,6 +86,8 @@ importers:
         specifier: ^3.4.5
         version: 3.4.5(typescript@6.0.3)
 
+  packages/core: {}
+
 packages:
 
   '@babel/code-frame@7.29.20':
