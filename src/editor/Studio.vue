@@ -49,6 +49,7 @@ import BatchPanel from '../batch/BatchPanel.vue';
 import LibraryPanel from '../library/LibraryPanel.vue';
 import { loadDraft, saveDraft } from '../library/storage';
 import { renderJobs } from './raster';
+import { retarget } from '../../packages/core/design';
 import { identify, serialize, parseLabel } from '../../packages/core/document';
 const props = defineProps(['host']);
 const host = props.host;
@@ -89,7 +90,10 @@ function applyRemote(source) {
   modal.value = '';
   sheet.value = '';
 }
-defineExpose({ applyRemote, dirty: () => !!modal.value || snapshot() !== stack.value[cursor.value] });
+defineExpose({
+  applyRemote,
+  dirty: () => !!modal.value || snapshot() !== stack.value[cursor.value],
+});
 async function persist() {
   if (host) {
     try {
@@ -310,7 +314,8 @@ function split(mode) {
   commit();
 }
 function setPrinter(e) {
-  rows.value = [];
+  if (host) designs.value[e.target.value] = retarget(payload.value, e.target.value).doc;
+  else rows.value = [];
   device.value = e.target.value;
   pick(-1);
   mag.value = 1;

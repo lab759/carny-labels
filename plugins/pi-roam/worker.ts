@@ -31,6 +31,7 @@ import {
   borders,
   templates,
   parseLabel,
+  retarget,
   serialize,
   warnings,
 } from './generated/core/index.ts';
@@ -44,6 +45,7 @@ const layer = obj({
   icon: text,
   bold: opt(bool()),
   remove: opt(bool()),
+  add: opt(bool()),
   size: opt(int()),
   x: opt(int()),
   y: opt(int()),
@@ -172,10 +174,11 @@ export default defineFacet((_, self) => {
       }),
       defineTool({
         name: 'duplicate',
-        description: 'Copy a design and its batch into a new label.',
-        parameters: obj({ label: LabelId, name, workspace: opt(WorkspaceId) }),
+        description:
+          'Copy a design and its batch; optionally center and scale onto a different device (P21 or PM220).',
+        parameters: obj({ label: LabelId, name, workspace: opt(WorkspaceId), device: text }),
         structuredOutputSchema: obj({ label: LabelId }),
-        execute: async ({ label, name, workspace }, _, context) =>
+        execute: async ({ label, name, workspace, device }, _, context) =>
           answered({
             label: await chord(async (ctx) => {
               const r = await getThingWith(Label, label, 'read', ctx);
@@ -183,7 +186,14 @@ export default defineFacet((_, self) => {
                 here,
                 workspace,
                 Label,
-                { name, input: { source: r.snapshot.value.source } },
+                {
+                  name,
+                  input: {
+                    source: device
+                      ? serialize(retarget(parseLabel(JSON.parse(r.snapshot.value.source)), device))
+                      : r.snapshot.value.source,
+                  },
+                },
                 ctx,
               );
             }, context),
@@ -212,17 +222,18 @@ export default defineFacet((_, self) => {
       defineTool({
         name: 'edit',
         description:
-          'Atomic edits by target layer id or unique role; optional named border, CSV batch replacement (empty clears), fit shrinks text to estimated width.',
+          'Atomic edits by target layer id or unique role. For add:true use a new role as target and text or icon, plus x/y in dots; optional named border, CSV batch replacement (empty clears), fit shrinks text to estimated width. replaceCode targets a code layer ID; test scan the result.',
         parameters: obj({
           label: LabelId,
           revision: Revision,
+          replaceCode: opt(obj({ target: name, format: name, value: str({ min: 1, max: 512 }) })),
           changes: opt(arr(layer, { max: 500 })),
           border: text,
           csv: opt(csv),
           fit: opt(bool()),
         }),
         structuredOutputSchema: status,
-        execute: async ({ label, revision, changes, border, csv, fit }, _, context) =>
+        execute: async ({ label, revision, changes, border, csv, fit, replaceCode }, _, context) =>
           answered(
             await chord(async (ctx) => {
               const w = await getThingWith(Label, label, 'write', ctx);
@@ -231,6 +242,23 @@ export default defineFacet((_, self) => {
               const original = parseLabel(JSON.parse(current.source));
               if (csv !== undefined) delete original.rows;
               let p = edit(original, changes ?? [], border);
+              if (replaceCode) {
+                const target = p.doc.items.find((o) => o.id === replaceCode.target);
+                if (!target || target.locked || !('src' in target) || !target.code)
+                  throw Error('Use an unlocked code layer ID');
+                addCode(p, replaceCode.format, replaceCode.value);
+                const next = p.doc.items.pop()!;
+                if ('src' in next)
+                  Object.assign(target, {
+                    ...next,
+                    id: target.id,
+                    role: target.role,
+                    x: target.x,
+                    y: target.y,
+                    angle: target.angle,
+                    size: target.size,
+                  });
+              }
               if (csv !== undefined) p = batch(p, csv);
               if (fit) p = edit(p, [], undefined, true);
               return {

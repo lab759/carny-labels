@@ -49,7 +49,7 @@ try {
   await expect(station.getByText('Home Lab', { exact: true }).last()).toBeVisible();
   await page.getByRole('button', { name: 'Queue for print review' }).click();
   await expect(station.getByText('Queued for review · clear')).toBeVisible();
-  await page.waitForTimeout(650); // Allow the debounced proof to reach the store before leaving Studio.
+  await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
   await station.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Preview', exact: true }).click();

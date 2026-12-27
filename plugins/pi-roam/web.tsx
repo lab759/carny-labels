@@ -1,10 +1,9 @@
 import { Library, Tile } from './library.tsx';
 import { homePart } from '@earendil-works/pi-roam/v1/web/home';
-import { appView } from '@earendil-works/pi-roam/v1/web';
-import { LibraryApp } from './contract.ts';
 import { labelsPlugin } from './plugin.ts';
 import { defineFacet, Translations } from '@earendil-works/pi-roam/v1';
 import {
+  appView,
   DraftIcon,
   thingPage,
   type ThingViewProps,
@@ -12,7 +11,7 @@ import {
 } from '@earendil-works/pi-roam/v1/web';
 import { thingMention } from '@earendil-works/pi-roam/v1/web/mentions';
 import { useLayoutEffect, useRef, useState, useEffect } from 'react';
-import { Label, LabelView, messages } from './contract.ts';
+import { LibraryApp, Label, LabelView, messages } from './contract.ts';
 import { mountStudio, css, proof } from './generated/studio.js';
 export default defineFacet((_, self) => {
   appView(self, {
@@ -119,7 +118,8 @@ function Editor({ held }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 320 }}>
       <div role="status" style={{ fontSize: 12, padding: '4px 10px' }}>
-        Carny Labels · r{snapshot.revision} · {state.message}{' '}
+        Carny Labels · r{snapshot.revision} · {state.message}
+        {snapshot.proof && ' · Proof ready'}{' '}
         {!state.failed && state.message === 'Saved' && (
           <button
             style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8 }}

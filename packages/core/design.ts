@@ -110,6 +110,7 @@ export function warnings(p: Payload) {
 export interface Edit {
   target: string;
   remove?: boolean;
+  add?: boolean;
   text?: string;
   icon?: string;
   size?: number;
@@ -121,8 +122,20 @@ export interface Edit {
 export function edit(source: Payload, changes: Edit[], border?: string, autoFit = false) {
   const p = parseLabel({ ...source, version });
   if (border !== undefined) p.doc.border = index(borders, border);
-  for (const { target, remove, ...patch } of changes) {
+  for (const { target, remove, add, ...patch } of changes) {
     const matches = p.doc.items.filter((o) => o.id === target || o.role === target);
+    if (add) {
+      if (matches.length || remove || (patch.text === undefined) === (patch.icon === undefined))
+        throw Error('Use a new role and exactly one of text or icon');
+      const { width, height } = bounds(p);
+      const layer = { role: target, x: width / 2, y: height / 2, angle: 0, size: 18, ...patch };
+      p.doc.items.push(
+        patch.text !== undefined
+          ? { ...layer, font: 'Arial', text: patch.text }
+          : { ...layer, icon: patch.icon! },
+      );
+      continue;
+    }
     const o = matches[0];
     if (matches.length !== 1 || !o || o.locked)
       throw Error(`Expected one unlocked layer: ${target}`);
@@ -139,4 +152,20 @@ export function edit(source: Payload, changes: Edit[], border?: string, autoFit 
   }
   if (autoFit) fit(p);
   return parseLabel({ ...p, version });
+}
+
+// A Roam thing is one design, unlike the independent local drafts per printer.
+// Keep layout and aspect ratios, centering the previous panel on the new stock.
+export function retarget(source: Payload, device: string) {
+  if (!Object.hasOwn(profiles, device)) throw Error('Choose P21 or PM220');
+  const p = parseLabel({ ...source, version, device });
+  const before = bounds(source),
+    after = bounds(p);
+  const scale = Math.min(after.width / before.width, after.height / before.height);
+  for (const o of p.doc.items) {
+    o.x = after.width / 2 + (o.x - before.width / 2) * scale;
+    o.y = after.height / 2 + (o.y - before.height / 2) * scale;
+    o.size *= scale;
+  }
+  return p;
 }
