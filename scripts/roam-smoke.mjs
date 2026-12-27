@@ -51,7 +51,19 @@ try {
   await expect(station.getByText('Queued for review · clear')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
   await station.close();
+  // Reproduce a shallow side-by-side pane, including the surrounding Pi chrome.
+  await page.setViewportSize({ width: 710, height: 405 });
+  const paper = page.locator('.studio .paper');
+  await expect.poll(async () => (await paper.boundingBox()).width).toBeGreaterThan(300);
+  await expect(page.getByRole('button', { name: 'Millimeter rulers' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: 'Millimeter rulers' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.locator('dialog').getByText('Save PNG')).toBeVisible();
   await page.goBack();

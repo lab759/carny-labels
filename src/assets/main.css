@@ -944,3 +944,46 @@ select:focus-visible {
     gap: 3px;
   }
 }
+
+/* A split Pi pane can be phone-width but only a few hundred pixels tall. */
+.studio.short {
+  header {
+    height: 44px;
+  }
+  header img {
+    width: 92px;
+  }
+  .bar,
+  .foot,
+  .dock {
+    padding-block: 2px;
+  }
+  .bar select {
+    padding-block: 4px;
+  }
+  header button,
+  .bar button,
+  .foot button,
+  .dock button {
+    min-height: 34px;
+  }
+  .dock button {
+    padding-block: 2px;
+    gap: 2px;
+  }
+  .workspace {
+    padding-block: 10px;
+  }
+  .workspace.ruled {
+    padding-top: 35px;
+  }
+  .paper .size {
+    display: none;
+  }
+  @media (min-width: 500px) {
+    .dock button {
+      flex-direction: row;
+      gap: 6px;
+    }
+  }
+}

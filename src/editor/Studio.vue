@@ -168,7 +168,12 @@ function selectLayer(i, event) {
   if (compact.value && sheet.value === 'layers' && obj.value) sheet.value = 'properties';
 }
 const turn = ref(0);
-const rulers = ref(true);
+const shortPane = computed(() => host && hostSize.height.value < 500);
+const rulerPreference = ref();
+const rulers = computed({
+  get: () => rulerPreference.value ?? !shortPane.value,
+  set: (visible) => (rulerPreference.value = visible),
+});
 const view = computed(() =>
   turn.value % 2 ? { width: full.value.height, height: full.value.width } : full.value,
 );
@@ -192,6 +197,7 @@ function rotateView() {
   resetZoom();
 }
 const { width: aw, height: ah } = useElementSize(area);
+// ResizeObserver reports the content box: ruler and caption padding is already excluded.
 const zoom = computed(
   () =>
     Math.max(
@@ -199,7 +205,7 @@ const zoom = computed(
       Math.min(
         (aw.value - (rulers.value ? (mobile.value ? 4 : 40) : mobile.value ? 36 : 78)) /
           view.value.width,
-        (ah.value - 100) / view.value.height,
+        (ah.value - (host ? 2 : 100)) / view.value.height,
         3.8,
       ),
     ) * mag.value,
@@ -440,6 +446,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
   <div
     ref="studioRoot"
     class="studio"
+    :class="{ short: shortPane }"
     :tabindex="host ? -1 : undefined"
     @keydown="host && key($event)"
   >

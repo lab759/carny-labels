@@ -116,7 +116,7 @@ function Editor({ held }: Props) {
       </div>
     );
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 320 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 260 }}>
       <div role="status" style={{ fontSize: 12, padding: '4px 10px' }}>
         Carny Labels · r{snapshot.revision} · {state.message}
         {snapshot.proof && ' · Proof ready'}{' '}
