@@ -16,7 +16,7 @@ export type Item = {
   | { text: string; font: string; bold?: boolean }
   | { icon: string }
   | { shape: 'line' | 'rect' | 'circle'; aspect: number }
-  | { src: string; name: string; aspect: number }
+  | { src: string; name: string; code?: { format: string; value: string }; aspect: number }
 );
 export interface Payload {
   rows?: Row[];
@@ -71,6 +71,18 @@ function item(value: unknown): Item {
     /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(src),
     'Expected a PNG image.',
   );
+  const code = value.code;
+  if (code !== undefined) {
+    record(code);
+    const { format, value } = code;
+    check(
+      typeof format === 'string' &&
+        ['QR', 'CODE128', 'EAN13', 'UPC'].includes(format) &&
+        typeof value === 'string' &&
+        value.length <= 4096,
+    );
+    return { ...base, src, name, aspect, code: { format, value } };
+  }
   return { ...base, src, name, aspect };
 }
 

@@ -4,7 +4,12 @@ import { Barcode, ImagePlus, QrCode, X } from '@lucide/vue';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 
-type Asset = { src: string; aspect: number; name: string };
+type Asset = {
+  code?: { format: string; value: string };
+  src: string;
+  aspect: number;
+  name: string;
+};
 const emit = defineEmits<{ close: []; insert: [payload: Asset] }>();
 const tabs = [
   { name: 'Image', icon: ImagePlus },
@@ -108,6 +113,12 @@ watch([tab, file, qr, value, format], async (_, __, cleanup) => {
     if (current)
       preview.value = {
         src: canvas.toDataURL('image/png'),
+        code:
+          tab.value === 'Image'
+            ? undefined
+            : tab.value === 'QR code'
+              ? { format: 'QR', value: qr.value }
+              : { format: format.value, value: value.value },
         aspect: canvas.width / canvas.height,
         name,
       };

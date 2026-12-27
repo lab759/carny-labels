@@ -1,3 +1,4 @@
+import { addCode } from './codes.ts';
 import {
   agentTool,
   arr,
@@ -94,6 +95,62 @@ export default defineFacet((_, self) => {
           );
           return answered({ label, revision: 1, warnings: warnings(p) });
         },
+      }),
+      defineTool({
+        name: 'code',
+        description:
+          'Create a code-only label with integer module size. format: QR, CODE128, EAN13 or UPC. Always test-scan before a batch.',
+        parameters: obj({
+          name,
+          workspace: opt(WorkspaceId),
+          device: text,
+          format: name,
+          value: str({ min: 1, max: 512 }),
+          split: text,
+        }),
+        structuredOutputSchema: status,
+        execute: async ({ name, workspace, format, value, ...opts }, _, context) => {
+          const p = design({ ...opts, title: '', subtitle: '', icon: '', border: 'None' });
+          const scale = addCode(p, format, value);
+          const source = serialize(p);
+          const label = await chord(
+            (ctx) => makeAsAgents(here, workspace, Label, { name, input: { source } }, ctx),
+            context,
+          );
+          return answered({
+            label,
+            revision: 1,
+            warnings: scale < 2 ? ['Only one dot per module. Test scan or shorten the data.'] : [],
+          });
+        },
+      }),
+      defineTool({
+        name: 'preparePrint',
+        description: `Check stock, layout and batch count. Show with ${open}; a person must select Preview & print. No serial access.`,
+        parameters: obj({ label: LabelId }),
+        structuredOutputSchema: obj({
+          revision: Revision,
+          device: str(),
+          count: int(),
+          warnings: arr(str()),
+          proofAvailable: bool(),
+        }),
+        replay: 'safe',
+        execute: async ({ label }, _, context) =>
+          answered(
+            await chord(async (ctx) => {
+              const { revision, source, proof } = (await getThingWith(Label, label, 'read', ctx))
+                .snapshot.value;
+              const p = parseLabel(JSON.parse(source));
+              return {
+                revision,
+                device: p.device,
+                count: p.rows?.length || 1,
+                warnings: warnings(p),
+                proofAvailable: !!proof,
+              };
+            }, context),
+          ),
       }),
       defineTool({
         name: 'duplicate',

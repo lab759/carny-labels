@@ -50,3 +50,16 @@ export type Snapshot={source:string;revision:number};
 export function proof(source:string):Promise<string>;
 export function mountStudio(el:HTMLElement,initial:Snapshot,adapter:{write(source:string,revision:number):Promise<number>;status(message:string,failed?:boolean):void},css:string):{receive(value:Snapshot):void;destroy():void};`,
 );
+await build({
+  configFile: false,
+  publicDir: false,
+  build: {
+    outDir: out,
+    emptyOutDir: false,
+    lib: { entry: 'scripts/matrix.js', formats: ['es'], fileName: () => 'matrix.js' },
+  },
+});
+await writeFile(
+  `${out}/matrix.d.ts`,
+  `export function matrix(format:string,value:string):{width:number;height:number;black(x:number,y:number):boolean};`,
+);
