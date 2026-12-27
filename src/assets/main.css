@@ -683,6 +683,7 @@ select:focus-visible {
     overflow: hidden;
   }
   .sheet-view .stage {
+    background:transparent;
     box-shadow: none;
   }
   .sheet-view:is(.horizontal, .vertical) .stage {

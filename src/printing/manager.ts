@@ -1,7 +1,8 @@
-import { effectScope, onScopeDispose, ref, watch } from 'vue';
+import { computed, effectScope, onScopeDispose, ref, watch } from 'vue';
 import { useWebSerial, type WebSerialConfig } from '../composables/useWebSerial';
 import { parsePrinterStatus, parseConfig, PrinterReadyStatus } from '../core/PrinterStatus';
-import { statusQuery, configQuery } from './pipeline';
+import { profileFor } from './stock';
+import { statusQuery, configQuery, decodeJob } from './pipeline';
 import { sendBatch } from './batch';
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
@@ -11,6 +12,7 @@ export function createPrinter() {
     working = ref(false);
   const status = ref<ReturnType<typeof parsePrinterStatus>>(null);
   const config = ref<ReturnType<typeof parseConfig>>(null);
+  const detected = computed(() => (config.value ? profileFor(status.value) : undefined));
   let receive: ((data: Uint8Array | null) => void) | undefined;
   const { open, close, write, connected, isSupported } = useWebSerial((data) => receive?.(data));
   watch(
@@ -114,11 +116,19 @@ export function createPrinter() {
   ) {
     return exclusive(async () => {
       if (!connected.value || !config.value) throw Error('Connect and verify the printer first.');
-      await sendBatch({ query, write }, jobs, copies, signal, progress);
+      const device = decodeJob(jobs[0]!).device;
+      const color = status.value?.labelColor;
+      const checkedWrite = async (data: Uint8Array) => {
+        if (detected.value !== device || status.value?.labelColor !== color)
+          throw Error('Stock changed or unsupported. Refresh stock and review before printing.');
+        await write(data);
+      };
+      await sendBatch({ query, write: checkedWrite }, jobs, copies, signal, progress);
     });
   }
   return {
     connected,
+    detected,
     isSupported,
     working,
     connect,

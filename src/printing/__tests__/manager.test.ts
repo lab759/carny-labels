@@ -100,3 +100,24 @@ it('closes a serial device that does not return a printer signature', async () =
     dispose();
   }
 });
+it('selects the pink stock profile and refuses to write after a roll change', async () => {
+  const { printer, printed, stock, dispose } = setup();
+  try {
+    await printer.connect();
+    expect(printer.detected.value).toBe('P21');
+    stock[11] = 30;
+    stock[13] = 40;
+    const job = encodeJob('P21', {
+      width: 284,
+      height: 96,
+      data: new Uint8ClampedArray(284 * 96 * 4),
+    });
+    await expect(printer.print([job], 1, new AbortController().signal, vi.fn())).rejects.toThrow(
+      'Stock changed',
+    );
+    expect(printer.detected.value).toBe('PM220');
+    expect(printed).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
+});

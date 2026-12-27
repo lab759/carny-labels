@@ -44,6 +44,8 @@ import Stage from './Stage.vue';
 import Border from './Border.vue';
 import { profiles } from '../printing/pipeline';
 import PrintPanel from '../printing/PrintPanel.vue';
+import { usePrinter } from '../printing/manager';
+import { surfaces } from '../printing/stock';
 import PrinterMenu from '../printing/PrinterMenu.vue';
 const InsertPanel = defineAsyncComponent(() => import('../assets-editor/InsertPanel.vue'));
 import BatchPanel from '../batch/BatchPanel.vue';
@@ -54,6 +56,13 @@ import { retarget } from '../../packages/core/design';
 import { identify, serialize, parseLabel } from '../../packages/core/document';
 const props = defineProps(['host']);
 const host = props.host;
+const printer = usePrinter();
+const color = ref('auto');
+const stockSurface = computed(
+  () =>
+    surfaces[color.value === 'auto' ? printer.status.value?.labelColor : color.value] ??
+    surfaces.white,
+);
 const studioRoot = ref();
 const modal = ref(''),
   rows = ref([]),
@@ -319,18 +328,29 @@ function split(mode) {
   commit();
 }
 function setPrinter(e) {
-  if (host)
-    designs.value[e.target.value] = retarget(
-      { ...payload.value, rows: rows.value },
-      e.target.value,
-    ).doc;
+  switchDraft(e.target.value);
+}
+function switchDraft(target) {
+  if (host) designs.value[target] = retarget({ ...payload.value, rows: rows.value }, target).doc;
   else rows.value = [];
-  device.value = e.target.value;
+  device.value = target;
   pick(-1);
   mag.value = 1;
   commit();
 }
 function apply(i) {
+  const target = printer.detected.value;
+  if (i < 0 && target && target !== device.value) {
+    if (
+      !host &&
+      designs.value[target].items.length &&
+      !confirm(
+        `Start a blank ${target} label on the loaded stock? This replaces the ${target} draft. You can undo it.`,
+      )
+    )
+      return;
+    device.value = target;
+  }
   rows.value = [];
   const { split: mode, perHalf } = doc.value;
   designs.value[device.value] = i < 0 ? { border: 0, items: [] } : make(i, portrait.value);
@@ -463,7 +483,13 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         </button>
       </div>
       <div class="actions">
-        <PrinterMenu />
+        <PrinterMenu
+          :device
+          :compact="mobile"
+          :shared="!!host"
+          v-model="color"
+          @adapt="switchDraft"
+        />
         <button v-if="!mobile" @click="openPanel('library')">
           <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
         ><button v-if="!mobile" @click="openPanel('batch')">
@@ -601,6 +627,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               class="sheet-view"
               :class="doc.split"
               :style="{
+                background: stockSurface,
                 width: full.width * zoom + 'px',
                 height: full.height * zoom + 'px',
                 transform: `translate(-50%,-50%) rotate(${turn * 90}deg)`,

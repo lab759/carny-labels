@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Printer, X } from '@lucide/vue';
+import { surfaces, type Surface } from './stock';
+import type { Device } from './pipeline';
 import { usePrinter } from './manager';
+defineProps<{ device: Device; compact: boolean; shared: boolean }>();
+const emit = defineEmits<{ adapt: [device: Device] }>();
+const color = defineModel<Surface | 'auto'>({ required: true });
 const printer = usePrinter();
-const { status, connected, config, working, isSupported, rawStatus, rawConfig } = printer;
+const { detected, status, connected, config, working, isSupported, rawStatus, rawConfig } = printer;
 const dialog = ref<HTMLDialogElement>();
 const error = ref('');
 async function run(action: () => Promise<void>) {
@@ -23,14 +28,17 @@ async function run(action: () => Promise<void>) {
     :title="connected ? 'Printer connected' : 'Printer settings'"
     @click="dialog?.showModal()"
   >
-    <Printer :size="18" /><i v-if="connected" />
+    <Printer :size="18" /><span v-if="!compact">{{
+      connected ? `${detected ?? 'Printer'} · ${status?.labelColor ?? '…'}` : 'Printer'
+    }}</span
+    ><span v-if="connected && detected !== device">⚠</span><i v-if="connected" />
   </button>
   <dialog ref="dialog" aria-label="Printer settings" @keydown.stop>
     <div class="printer-box">
-      <header>
+      <div class="menu-heading">
         <strong>Printer & stock</strong
         ><button aria-label="Close settings" @click="dialog?.close()"><X :size="18" /></button>
-      </header>
+      </div>
       <p v-if="!isSupported">
         Local printing requires desktop Chrome or Edge on HTTPS or localhost.
       </p>
@@ -43,6 +51,20 @@ async function run(action: () => Promise<void>) {
         <div>
           <button :disabled="working" @click="run(printer.refresh)">Refresh stock</button
           ><button :disabled="working" @click="run(printer.close)">Disconnect</button>
+        </div>
+        <p v-if="!detected && config" role="alert">
+          Unsupported stock. Use gapped 40 × 14 or 30 × 40 mm labels.
+        </p>
+        <div v-if="detected && detected !== device">
+          <p role="alert">Loaded stock fits {{ detected }}, not this {{ device }} design.</p>
+          <button
+            @click="
+              emit('adapt', detected);
+              dialog?.close();
+            "
+          >
+            {{ shared ? 'Adapt design to' : 'Switch draft to' }} {{ detected }}
+          </button>
         </div>
         <details v-if="config">
           <summary>Diagnostics</summary>
@@ -59,6 +81,14 @@ async function run(action: () => Promise<void>) {
           Connect printer
         </button></template
       >
+      <label
+        >Stock preview
+        <select v-model="color" aria-label="Stock preview">
+          <option value="auto">Automatic</option>
+          <option v-for="(_, key) in surfaces" :key="key" :value="key">{{ key }}</option>
+        </select></label
+      >
+      <small>Preview only. The printer receives black dots, never the stock colour.</small>
       <p v-if="error" role="alert">{{ error }}</p>
     </div>
   </dialog>
@@ -96,7 +126,7 @@ dialog::backdrop {
   gap: 14px;
   font-size: 14px;
 }
-.printer-box header {
+.menu-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;

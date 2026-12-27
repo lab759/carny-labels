@@ -43,7 +43,7 @@ const png = computed(() => {
   return canvas.toDataURL();
 });
 const printer = usePrinter();
-const { connected, working, isSupported, close, status, config } = printer;
+const { detected, connected, working, isSupported, close, status, config } = printer;
 let controller: AbortController | undefined;
 onUnmounted(() => controller?.abort());
 async function run(action: () => Promise<unknown>) {
@@ -178,6 +178,9 @@ async function send() {
           {{ status.paperType.replace('_', ' ') }} · {{ status.labelWidth }} ×
           {{ status.labelLength }} mm
         </p>
+        <p v-if="connected && config && detected !== device" role="alert">
+          Stock mismatch. Check the roll and select the matching profile in Printer settings.
+        </p>
         <p v-if="config">
           {{ config.dpi }} dpi · Hardware {{ config.hardware }} · Firmware {{ config.firmware }} ·
           Timeout {{ config.timeout }} · Beep {{ config.beep }}
@@ -188,7 +191,7 @@ async function send() {
         <button
           v-else
           class="primary"
-          :disabled="busy || working || !connected || !valid || !total"
+          :disabled="busy || working || !connected || detected !== device || !valid || !total"
           @click="run(send)"
         >
           <Printer :size="17" />Print {{ valid && total ? total : '' }}
