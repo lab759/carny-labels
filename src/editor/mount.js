@@ -12,9 +12,6 @@ export async function proof(source) {
   const ctx = canvas.getContext('2d');
   const { width, height } = canvas;
   const job = encodeJob(device, ctx.getImageData(0, 0, width, height), {
-    density: 10,
-    dither: false,
-    threshold: 200,
     split: doc.split,
   });
   ctx.putImageData(new ImageData(decodeJob(job).data, width, height), 0, 0);

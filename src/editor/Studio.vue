@@ -53,7 +53,7 @@ import BatchPanel from '../batch/BatchPanel.vue';
 import LibraryPanel from '../library/LibraryPanel.vue';
 import { loadDraft, saveDraft } from '../library/storage';
 import { renderJobs } from './raster';
-import { retarget } from '../../packages/core/design';
+import { retarget, smallTextHint } from '../../packages/core/design';
 import { identify, serialize, parseLabel } from '../../packages/core/document';
 const props = defineProps(['host']);
 const host = props.host;
@@ -805,6 +805,9 @@ onUnmounted(() => window.removeEventListener('keydown', key));
                 <Bold />
               </button></div
           ></template>
+          <p v-if="smallTextHint(device, obj)" class="text-sm text-amber-800">
+            {{ smallTextHint(device, obj) }}
+          </p>
           <div class="fields">
             <label
               v-for="(name, k) in { size: 'Size', angle: 'Angle °', x: 'Center X', y: 'Center Y' }"
@@ -865,6 +868,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
     v-if="modal === 'print'"
     :device
     :split="doc.split"
+    :key="device"
+    :hints="[...new Set(doc.items.map((o) => smallTextHint(device, o)).filter(Boolean))]"
     :render="() => renderJobs(doc, device, rows)"
     @close="modal = ''"
   />

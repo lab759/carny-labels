@@ -27,10 +27,17 @@ function header(device: Device, density: number) {
   );
 }
 
+export const defaultThreshold = (device: Device) => (device === 'P21' ? 150 : 200);
+
 export function encodeJob(
   device: Device,
   image: Raster,
-  { density = 10, threshold = 200, dither = false, split }: Partial<PrintOptions> = {},
+  {
+    density = 10,
+    dither = false,
+    threshold = dither ? 128 : defaultThreshold(device),
+    split,
+  }: Partial<PrintOptions> = {},
 ) {
   const { width, height } = profiles[device];
   if (image.width !== width || image.height !== height || image.data.length !== width * height * 4)

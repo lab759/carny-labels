@@ -95,6 +95,13 @@ function layerBox(o: Item, p: Payload) {
     o.angle,
   );
 }
+export function smallTextHint(device: Device, o: Item) {
+  if (!('text' in o) || !o.text.trim()) return '';
+  const min = device === 'P21' ? (o.bold ? 16 : 14) : 9;
+  return o.size < min
+    ? `Small text: try at least ${min} dots for ${o.bold ? 'bold' : 'regular'} text.`
+    : '';
+}
 export function warnings(p: Payload) {
   const { width, height } = bounds(p);
   const issues: string[] = [];
@@ -106,7 +113,8 @@ export function warnings(p: Payload) {
     const b = layerBox(o, p);
     if (b.width / 2 > Math.min(o.x, width - o.x) || b.height / 2 > Math.min(o.y, height - o.y))
       issues.push(`${key}: possible clipping`);
-    if ('text' in o && o.size < 9) issues.push(`${key}: small text`);
+    const hint = smallTextHint(p.device, o);
+    if (hint) issues.push(`${key}: ${hint}`);
   }
   return issues;
 }

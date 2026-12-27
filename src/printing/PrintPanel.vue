@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, toRefs } from 'vue';
 import { ChevronLeft, ChevronRight, Download, Printer, X } from '@lucide/vue';
+import { usePrintPreferences } from './preferences';
 import { usePrinter } from './manager';
 import StationPicker from './StationPicker.vue';
 import type { LiveClient } from './live';
@@ -9,6 +10,7 @@ import { MAX_LABELS } from './batch';
 
 const props = defineProps<{
   live: LiveClient;
+  hints: string[];
   device: Device;
   split?: import('../editor/split').Split;
   render: () => Promise<HTMLCanvasElement[]>;
@@ -18,9 +20,9 @@ const modal = ref<HTMLDialogElement>();
 const profile = profiles[props.device];
 const originals = shallowRef<ImageData[]>([]);
 const page = ref(0),
-  copies = ref(1),
-  density = ref(10),
-  dither = ref(false);
+  copies = ref(1);
+const { settings, reset } = usePrintPreferences(props.device);
+const { density, threshold, dither } = toRefs(settings);
 const error = ref(''),
   notice = ref(''),
   busy = ref(true),
@@ -33,7 +35,7 @@ const options = () => ({
   split: props.split,
   density: density.value,
   dither: dither.value,
-  threshold: dither.value ? 128 : 200,
+  threshold: dither.value ? 128 : threshold.value,
 });
 const png = computed(() => {
   const raw = originals.value[page.value];
@@ -191,6 +193,7 @@ async function send() {
             ><Download :size="15" />Save PNG</a
           >
         </div>
+        <p v-for="hint in hints" :key="hint" class="hint">{{ hint }}</p>
         <fieldset :disabled="busy || !!request">
           <label
             >Copies per label
@@ -201,11 +204,37 @@ async function send() {
               v-model.number="copies"
           /></label>
           <label
-            >Density <input type="range" min="0" max="15" v-model.number="density" /><output>{{
-              density
-            }}</output></label
+            >Density
+            <input
+              aria-label="Density"
+              type="range"
+              min="0"
+              max="15"
+              v-model.number="density"
+            /><output>{{ density }}</output></label
           >
+          <label class="threshold"
+            >Black threshold
+            <input
+              aria-label="Black threshold"
+              type="range"
+              min="1"
+              max="255"
+              :disabled="dither"
+              :value="dither ? 128 : threshold"
+              @input="threshold = ($event.target as HTMLInputElement).valueAsNumber"
+            /><output>{{ dither ? 128 : threshold }}</output></label
+          >
+          <p>
+            {{
+              dither
+                ? 'Dithering uses a fixed threshold of 128.'
+                : 'Lower for thinner strokes, raise for heavier strokes.'
+            }}
+            Density controls heat, not the preview.
+          </p>
           <label><input type="checkbox" v-model="dither" /> Atkinson dithering</label>
+          <button type="button" @click="reset">Reset print settings</button>
         </fieldset>
         <p v-if="!valid" role="alert">Use whole copies, up to {{ MAX_LABELS }} labels total.</p>
         <StationPicker v-if="!request && !busy" :live />
@@ -380,6 +409,16 @@ fieldset {
 }
 input {
   accent-color: #007e79;
+}
+.hint {
+  color: #854d0e;
+}
+.threshold {
+  width: 100%;
+}
+.threshold input {
+  flex: 1;
+  min-width: 0;
 }
 input[type='number'] {
   border: 1px solid #cddbd9;

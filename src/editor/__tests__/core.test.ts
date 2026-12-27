@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import {
+  templates,
   retarget,
   design,
   serialize,
@@ -53,4 +54,18 @@ it('keeps the artwork size when cycling between portrait and landscape printers'
         expect(item[key]).toBeCloseTo(p.doc.items[i]![key], 8);
     });
   }
+});
+it('uses regular P21 subtitles and weight-specific small text warnings', () => {
+  const p = design({ template: 'Herb garden' });
+  for (const [template] of templates)
+    expect(design({ template }).doc.items[2]).toMatchObject({ size: 16, bold: false });
+  for (const [bold, min] of [
+    [false, 14],
+    [true, 16],
+  ] as const) {
+    const at = (size: number) => warnings(edit(p, [{ target: 'subtitle', bold, size }])).join(' ');
+    expect(at(min - 1)).toContain(`at least ${min} dots`);
+    expect(at(min)).not.toContain('Small text');
+  }
+  expect(design({ device: 'PM220' }).doc.items[2]).toMatchObject({ size: 13, bold: true });
 });

@@ -19,6 +19,10 @@ To use the same editor inside Pi Roam, see [installation, chat examples and test
 
 ## Direct printing
 
+In **Preview & print**, lower **Black threshold** for thinner strokes or raise it for heavier ones. The preview, PNG and sent dots use the same setting. **Density** controls printer heat, not preview pixels. Defaults: P21 threshold 150, PM220 200, density 10. Atkinson dithering uses 128 without replacing your manual threshold. These settings are saved per profile in this browser; **Reset print settings** restores the defaults. Copies always start at one.
+
+For P21, try at least 14 dots for regular text and 16 for bold. Smaller text triggers a hint, not a print restriction.
+
 Use the full app on HTTPS or localhost in a desktop browser with Web Serial, e.g. Chrome or Edge. Pair the printer first. Open **Printer settings** in the toolbar or **Preview & print**, select **Connect printer**, and choose the printer’s outgoing Bluetooth serial port. The connection (115200 baud) survives closing the dialog; disconnect explicitly or close the last editor. Use **Refresh stock** after changing rolls. Diagnostics includes the raw replies.
 
 The app matches gapped stock dimensions to the two supported profiles, not to a unique model identifier. Starting a blank label follows detected stock; existing artwork is not silently resized. Switch drafts in the standalone app or explicitly adapt in Pi Roam. Stock preview colour (including the manual override) affects only the editor, never the printed dots. Test **one** label before a batch. If a batch stops, inspect the output before retrying. PM220 hardware acceptance is pending.

@@ -507,3 +507,35 @@ test('stock colour changes the editor but never the printer proof', async ({ pag
   await expect(page.locator('.sheet-view')).toHaveCSS('background-color', 'rgb(255, 209, 213)');
   expect(await (await preview(page)).getAttribute('src')).toEqual(before);
 });
+
+test('threshold changes decoded dots and print tuning stays local per profile', async ({
+  page,
+}) => {
+  const proof = await preview(page);
+  const slider = (name: string) => page.getByRole('slider', { name });
+  const threshold = slider('Black threshold');
+  const density = slider('Density');
+  await expect(threshold).toHaveValue('150');
+  const before = await proof.getAttribute('src');
+  await threshold.press('End');
+  await expect(proof).not.toHaveAttribute('src', before!);
+  await density.press('ArrowLeft');
+  await page.getByLabel('Atkinson dithering').check();
+  await expect(threshold).toBeDisabled();
+  await button(page, 'Close').click();
+  const printer = page.getByLabel('Printer', { exact: true });
+  await printer.selectOption('PM220');
+  await preview(page);
+  await expect(threshold).toHaveValue('200');
+  await expect(density).toHaveValue('10');
+  await button(page, 'Close').click();
+  await printer.selectOption('P21');
+  await preview(page);
+  await expect(density).toHaveValue('9');
+  await expect(threshold).toBeDisabled();
+  await page.getByLabel('Atkinson dithering').uncheck();
+  await expect(threshold).toHaveValue('255');
+  await button(page, 'Reset print settings').click();
+  await expect(threshold).toHaveValue('150');
+  await expect(density).toHaveValue('10');
+});
