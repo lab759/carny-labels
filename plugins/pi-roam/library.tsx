@@ -374,7 +374,15 @@ export const textButton = {
   padding: 5,
   color: 'inherit',
 };
-export function SaveCopy({ name, source }: { name: string; source: string }) {
+export function SaveCopy({
+  name,
+  source,
+  themed = false,
+}: {
+  name: string;
+  source: string;
+  themed?: boolean;
+}) {
   const hold = useHeld(Personal, { id: '' }, []);
   const write = hold.kind === 'ready' ? hold.held.can.write : undefined;
   const action = useAction(write);
@@ -384,7 +392,7 @@ export function SaveCopy({ name, source }: { name: string; source: string }) {
   return (
     <>
       <button
-        style={textButton}
+        style={themed ? undefined : textButton}
         disabled={action.pending || saved === source}
         onClick={async () => {
           const result = await action.run((ctx) => write.create({ name, source, folder: '' }, ctx));
@@ -395,7 +403,7 @@ export function SaveCopy({ name, source }: { name: string; source: string }) {
       </button>
       {!!label.rows?.length && (
         <button
-          style={textButton}
+          style={themed ? undefined : textButton}
           disabled={action.pending || saved === source}
           onClick={async () => {
             const result = await action.run((ctx) =>

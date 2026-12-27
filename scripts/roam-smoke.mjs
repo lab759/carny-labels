@@ -209,22 +209,40 @@ try {
   await page.getByLabel('Choose project').selectOption({ label: 'Fixture project' });
   await click(page, 'Add manager to project');
   await expect(page.getByRole('heading', { name: '1 project label' })).toBeVisible();
-  await expect(page.getByText(/Equipment chat · 1/)).toBeVisible();
+  await expect(page.locator('.group-name', { hasText: 'Equipment chat' })).toBeVisible();
+  const manager = page.locator('[data-carny-manager]');
+  await expect(manager.getByAltText('Carny Labels')).toBeVisible();
+  await expect(manager.locator('.mat img')).toBeVisible();
+  const checkManager = async (size) => {
+    await page.setViewportSize({ width: size, height: 780 });
+    await expect
+      .poll(() => manager.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    if (process.env.CARNY_SCREENSHOTS)
+      await manager.screenshot({ path: `/tmp/manager-${size}.png` });
+  };
+  await checkManager(390);
+  const more = () => manager.locator('.more summary:visible').click();
   await page.getByLabel('Filter by printer').selectOption('PM220');
   await expect(page.getByText(/No matches in the loaded labels/)).toBeVisible();
   await page.getByLabel('Filter by printer').selectOption('P21');
   await expect(page.getByText('Fixture label', { exact: true })).toBeVisible();
   await page.getByLabel('Filter by conversation').selectOption({ index: 1 });
+  await more();
   await click(page, 'Duplicate');
   await click(page, 'Create copy');
   await expect(page.getByRole('heading', { name: '2 project labels' })).toBeVisible();
+  await checkManager(1060);
   await page.getByLabel('Search project labels').fill('copy');
+  await more();
   await click(page, 'Rename');
   await page.getByLabel('Label name', { exact: true }).fill('Test copy');
   await click(page, 'Save name');
   await expect(page.getByText('Test copy', { exact: true })).toBeVisible();
+  await more();
   await click(page, 'Delete');
   await click(page, 'Cancel');
+  await more();
   await click(page, 'Delete');
   await click(page, 'Confirm delete');
   await expect(page.getByRole('heading', { name: '1 project label' })).toBeVisible();

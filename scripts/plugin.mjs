@@ -1,4 +1,4 @@
-import { cp, mkdir } from 'node:fs/promises';
+import { cp, mkdir, readFile } from 'node:fs/promises';
 const out = 'plugins/pi-roam/generated';
 await mkdir(out, { recursive: true });
 await cp('packages/core', `${out}/core`, {
@@ -42,10 +42,14 @@ const result = await build({
 const { output } = Array.isArray(result) ? result[0] : result;
 const js = output.find((f) => f.isEntry).code;
 const css = output.find((f) => f.fileName.endsWith('.css')).source;
-await writeFile(`${out}/studio.js`, js + '\nexport const css=' + JSON.stringify(css) + ';\n');
+const managerCss = await readFile('plugins/pi-roam/manager.css', 'utf8');
+await writeFile(
+  `${out}/studio.js`,
+  js + `\nexport const css=${JSON.stringify(css)}, managerCss=${JSON.stringify(managerCss)};\n`,
+);
 await writeFile(
   `${out}/studio.d.ts`,
-  `export const css:string;
+  `export const css:string, managerCss:string, logo:string;
 export type Snapshot={source:string;revision:number};
 export function proof(source:string):Promise<string>;
 export function mountStudio(el:HTMLElement,initial:Snapshot,adapter:{personal:boolean;live:import('./core/live.ts').Relay;write(source:string,revision:number):Promise<number>;status(message:string,failed?:boolean):void},css:string):{receive(value:Snapshot):void;destroy():void};`,

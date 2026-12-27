@@ -1,3 +1,4 @@
+export { default as logo } from '../assets/carnylabels.png';
 import { createApp } from 'vue';
 import Studio from './Studio.vue';
 import { parseLabel } from '../../packages/core/document';

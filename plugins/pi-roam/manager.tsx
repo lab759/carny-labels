@@ -2,6 +2,7 @@ import { mayMake, type WorkspaceId } from '@earendil-works/pi-roam/v1';
 import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions';
 import {
   type ThingViewProps,
+  createPortal,
   useAction,
   useLinks,
   useMakeIn,
@@ -11,9 +12,65 @@ import {
   useThing,
   useWorkspace,
 } from '@earendil-works/pi-roam/v1/web';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { AllLabels, Manager, Label, type LabelId } from './contract.ts';
-import { card, grid, Preview, SaveCopy, textButton } from './library.tsx';
+import { SaveCopy } from './library.tsx';
+import { logo, managerCss, proof as renderProof } from './generated/studio.js';
+
+// Keep the manager's typography, controls and responsive breakpoints local to its pane.
+function ManagerPane({ workspace }: { workspace: WorkspaceId }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<ShadowRoot>();
+  useLayoutEffect(() => {
+    const element = host.current!;
+    const shadow = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(managerCss);
+    shadow.adoptedStyleSheets = [sheet];
+    setRoot(shadow);
+  }, []);
+  return (
+    <div
+      ref={host}
+      data-carny-manager=""
+      style={{
+        flex: '1 1 0',
+        minHeight: 240,
+        minWidth: 0,
+        height: '100%',
+        overflow: 'auto',
+        containerType: 'inline-size',
+      }}
+    >
+      {root && createPortal(<Index workspace={workspace} />, root)}
+    </div>
+  );
+}
+const paths = {
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
+  chat: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z M7 9h10M7 13h6',
+  tag: 'M3 3h9l10 10-9 9L3 12Z M8 8h.1',
+  arrow: 'M6 18 18 6 M7 6h11v11',
+  down: 'm6 9 6 6 6-6',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
+};
+function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === 'more' ? 3.5 : 1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
 
 // Resolve the place the manager lives in, even if opened through a child.
 export function ProjectLabels({ workspace, thing }: ThingViewProps<typeof Manager, []>) {
@@ -21,7 +78,7 @@ export function ProjectLabels({ workspace, thing }: ThingViewProps<typeof Manage
   if (hold.kind !== 'ready')
     return <p>{hold.kind === 'failed' ? hold.error : 'Opening project…'}</p>;
   const row = hold.rows.find((r) => r.thing === thing);
-  return row ? <Index workspace={row.from ?? workspace} /> : <p>Manager unavailable.</p>;
+  return row ? <ManagerPane workspace={row.from ?? workspace} /> : <p>Manager unavailable.</p>;
 }
 const placeFilter = {} as const;
 function Index({ workspace }: { workspace: WorkspaceId }) {
@@ -71,30 +128,30 @@ function Index({ workspace }: { workspace: WorkspaceId }) {
     return rows.length ? [{ id, name, rows }] : [];
   });
   return (
-    <div style={{ flex: '1 1 0', minHeight: 240, height: '100%', overflow: 'auto', padding: 18 }}>
-      <div style={{ display: 'grid', gap: 18, maxWidth: 1100, margin: 'auto' }}>
-        <header>
-          <small>{project?.name} · Carny Labels</small>
-          <h1 style={{ fontWeight: 700, fontSize: 23 }}>
+    <div className="manager">
+      <header>
+        <img src={logo} alt="Carny Labels" />
+        <div className="identity">
+          <small>{project?.name}</small>
+          <h1>
             {count}
             {selection.moreAfter ? '+' : ''} project {count === 1 ? 'label' : 'labels'}
           </h1>
-          <small>
-            Live originals from this project and its conversations. Removing the manager keeps all
-            labels.
-          </small>
-        </header>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <input
-            style={{ ...card, flex: '1 1 180px' }}
-            type="search"
-            aria-label="Search project labels"
-            placeholder="Search labels or conversations…"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
+        </div>
+      </header>
+      <div className="body">
+        <div className="filters">
+          <label className="search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label="Search project labels"
+              placeholder="Search labels or conversations"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
           <select
-            style={{ ...card, flex: '1 1 170px', maxWidth: '100%' }}
             aria-label="Filter by conversation"
             value={groups.has(place as WorkspaceId) ? place : ''}
             onChange={(e) => select(e.target.value)}
@@ -108,7 +165,7 @@ function Index({ workspace }: { workspace: WorkspaceId }) {
           </select>
           <select
             aria-label="Filter by printer"
-            style={card}
+
             value={device}
             onChange={(e) => filter(e.target.value)}
           >
@@ -129,26 +186,34 @@ function Index({ workspace }: { workspace: WorkspaceId }) {
               />
             ))}
         {!matches.length && (
-          <p>
+          <p className="empty">
             {count
               ? 'No matches in the loaded labels.'
               : 'No visible labels yet. Ask for a label in a project conversation.'}
           </p>
         )}
         {matches.map(({ id, name, rows }) => (
-          <details open key={id}>
-            <summary style={{ cursor: 'pointer', fontWeight: 600, overflowWrap: 'anywhere' }}>
-              {name} · {rows.length}
+          <details className="group" open key={id}>
+            <summary>
+              <Icon name="down" />
+              <Icon name={id === workspace ? 'tag' : 'chat'} />
+              <span className="group-name" title={name}>
+                {name}
+              </span>
+              <span className="count">{rows.length}</span>
+              {id !== workspace && (
+                <a
+                  className="origin"
+                  aria-label={`Open conversation: ${name}`}
+                  title="Open conversation"
+                  href={links.href({ kind: 'workspace', workspace: id }, { kind: 'default' })}
+                >
+                  <span>Open conversation</span>
+                  <Icon name="arrow" />
+                </a>
+              )}
             </summary>
-            {id !== workspace && (
-              <a
-                style={textButton}
-                href={links.href({ kind: 'workspace', workspace: id }, { kind: 'default' })}
-              >
-                Open conversation ↗
-              </a>
-            )}
-            <div style={{ ...grid, marginTop: 10 }}>
+            <div className="cards">
               {rows.map((row) => (
                 <LabelCard
                   key={row.row}
@@ -163,7 +228,6 @@ function Index({ workspace }: { workspace: WorkspaceId }) {
         ))}
         {selection.moreAfter && (
           <button
-            style={card}
             disabled={action.pending}
             onClick={() => action.run((ctx) => selection.more(ctx))}
           >
@@ -171,6 +235,9 @@ function Index({ workspace }: { workspace: WorkspaceId }) {
           </button>
         )}
         <div role="alert">{action.error}</div>
+        <footer>
+          These are the original labels. Removing this manager keeps them in their conversations.
+        </footer>
       </div>
     </div>
   );
@@ -191,6 +258,31 @@ function DeviceProbe({
     if (source) report(id, JSON.parse(source).device);
   }, [id, report, source]);
   return null;
+}
+function Paper({ png, source }: { png: string; source: string }) {
+  const [preview, set] = useState('');
+  useEffect(() => {
+    if (png) return;
+    let active = true;
+    set('');
+    void renderProof(source)
+      .then((value) => {
+        if (active) set(value);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [png, source]);
+  return (
+    <div className="mat">
+      {png || preview ? (
+        <img alt="" src={'data:image/png;base64,' + (png || preview)} />
+      ) : (
+        <small>Preview unavailable</small>
+      )}
+    </div>
+  );
 }
 function LabelCard({
   workspace,
@@ -245,41 +337,45 @@ function LabelCard({
     set(next);
   }
   return (
-    <article style={{ ...card, cursor: 'default', alignContent: 'start' }}>
-      <a style={{ display: 'grid', gap: 6 }} href={links.href(target)}>
-        <Preview png={proof} />
-        <strong>{name}</strong>
+    <article>
+      <a className="proof" href={links.href(target)}>
+        <Paper png={proof} source={source} />
+        <div className="title">
+          <strong>{name}</strong>
+          <span className="chip">{data.device}</span>
+        </div>
         <small>
-          {data.device} · r{revision}
-          {queued ? ' · Queued' : ''}
+          {data.device === 'P21' ? '40 × 14' : '30 × 40'} mm · Revision {revision}
+          {queued && <b>Queued</b>}
         </small>
       </a>
       {!mode ? (
-        <>
-          <div>
-            <a style={textButton} href={links.href(target)}>
-              Open label
-            </a>
-            {rename && (
-              <button style={textButton} onClick={() => begin('rename')}>
-                Rename
-              </button>
-            )}
-            {ready && mayMake(ready.data.makes, Label) && (
-              <button style={textButton} onClick={() => begin('duplicate')}>
-                Duplicate
-              </button>
-            )}
-            {move && (
-              <button style={textButton} onClick={() => begin('delete')}>
-                Delete
-              </button>
-            )}
-          </div>
-          <SaveCopy name={name} source={source} />
-        </>
+        <div className="actions">
+          <a className="primary" href={links.href(target)}>
+            Open label
+          </a>
+          <SaveCopy themed name={name} source={source} />
+          {(rename || move || (ready && mayMake(ready.data.makes, Label))) && (
+            <details className="more">
+              <summary aria-label="More actions" title="More actions">
+                <Icon name="more" />
+              </summary>
+              <div className="secondary">
+                {rename && <button onClick={() => begin('rename')}>Rename</button>}
+                {ready && mayMake(ready.data.makes, Label) && (
+                  <button onClick={() => begin('duplicate')}>Duplicate</button>
+                )}
+                {move && (
+                  <button className="danger" onClick={() => begin('delete')}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            </details>
+          )}
+        </div>
       ) : (
-        <>
+        <div className="edit">
           {mode === 'delete' ? (
             <p>
               Permanently delete “{name}” from “{place}” for everyone? This cannot be undone.
@@ -287,12 +383,7 @@ function LabelCard({
           ) : (
             <label>
               {mode === 'duplicate' ? 'Copy name' : 'Label name'}
-              <input
-                style={{ ...card, width: '100%' }}
-                maxLength={160}
-                value={draft}
-                onChange={(e) => change(e.target.value)}
-              />
+              <input maxLength={160} value={draft} onChange={(e) => change(e.target.value)} />
             </label>
           )}
           {mode === 'duplicate' && (
@@ -301,7 +392,7 @@ function LabelCard({
           {seen !== revision && <small>Label changed. Cancel and review it again.</small>}
           <div>
             <button
-              style={textButton}
+              className={mode === 'delete' ? 'danger' : 'primary'}
               disabled={action.pending || seen !== revision || !draft.trim()}
               onClick={confirm}
             >
@@ -311,11 +402,11 @@ function LabelCard({
                   ? 'Create copy'
                   : 'Save name'}
             </button>
-            <button style={textButton} disabled={action.pending} onClick={() => set('')}>
+            <button disabled={action.pending} onClick={() => set('')}>
               Cancel
             </button>
           </div>
-        </>
+        </div>
       )}
       <div role="alert">{action.error}</div>
     </article>
