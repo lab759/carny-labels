@@ -877,7 +877,7 @@ select:focus-visible {
     color: var(--teal);
     background: var(--paper);
   }
-  .multi-dock button:last-child {
+  .selection-dock button:last-child {
     color: #b83442;
   }
   .multi-sheet {

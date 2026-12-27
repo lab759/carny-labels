@@ -155,7 +155,10 @@ test('a QR code can be added and printed from either renderer', async ({ page })
 
 test('CSV fields produce distinct print proofs', async ({ page, isMobile }) => {
   await rename(page, 'House Blend', '{{roast}}');
-  if (isMobile) await button(page, 'Templates').click();
+  if (isMobile) {
+    await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
+    await button(page, 'Templates').click();
+  }
   await button(page, 'Batch').click();
   await button(page, 'CSV').click();
   await page.getByLabel('CSV data').fill('roast\nDark\nLight');
@@ -403,4 +406,34 @@ test('rectangle selection works on rotated split label', async ({ page, isMobile
     await button(page, 'Done').tap();
     await expect(page.locator('.multi-bar')).toHaveCount(0);
   }
+});
+
+test('single tap shows contextual actions without enabling multi-select', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Touch toolbar');
+  const hits = page.locator('.hit');
+  await hits.nth(1).tap();
+  await expect(page.locator('.selection-dock button')).toHaveText([
+    'Edit',
+    'Align',
+    'Order',
+    'Copy',
+    'Delete',
+  ]);
+  await expect(page.locator('.multi-bar')).toHaveCount(0);
+  await button(page, 'Edit').tap();
+  await expect(textInput(page)).toHaveValue('House Blend');
+  await page.getByTitle('Done').tap();
+  await button(page, 'Copy').tap();
+  await expect(hits).toHaveCount(4);
+  await button(page, 'Delete').tap();
+  await expect(hits).toHaveCount(3);
+  await expect(button(page, 'Templates')).toBeVisible();
+  await hits.first().tap();
+  await hits.nth(1).tap();
+  await expect(page.locator('.hit.selected')).toHaveCount(1);
+  await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
+  await expect(button(page, 'Templates')).toBeVisible();
 });

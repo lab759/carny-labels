@@ -596,8 +596,9 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             {{ doc.items.length }} elements</small
           >
         </div>
-        <div v-if="compact && multi" class="dock multi-dock">
-          <button :disabled="selection.length < 2" @click="groupSelection">
+        <div v-if="compact && (multi || selection.length)" class="dock selection-dock">
+          <button v-if="obj" @click="edit(sel)"><SlidersHorizontal />Edit</button>
+          <button v-else :disabled="selection.length < 2" @click="groupSelection">
             <component
               :is="selectedGroups.length === 1 && selection.length > 1 ? Ungroup : Group"
             />{{ selectedGroups.length === 1 && selection.length > 1 ? 'Ungroup' : 'Group' }}
@@ -619,9 +620,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           >
             <component :is="tabs[i]" />{{ name }}</button
           ><button @click="addText"><Type />Text</button
-          ><button :class="{ chosen: selection.length }" @click="sheet = 'properties'">
-            <SlidersHorizontal />{{ selection.length ? 'Edit' : 'Layers' }}
-          </button>
+          ><button @click="sheet = 'properties'"><Layers />Layers</button>
         </div>
       </section>
       <aside v-if="compact && ['align', 'order'].includes(sheet)" class="multi-sheet">
