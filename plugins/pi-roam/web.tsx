@@ -63,6 +63,13 @@ function Editor({ held }: Props) {
       container.current!,
       current.current.snapshot,
       {
+        async live(args) {
+          const { write, overlap } = current.current;
+          if (!write) throw Error('Read only');
+          const result = await overlap((ctx) => write.live(args, ctx));
+          if (result.kind === 'failed') throw Error(result.error);
+          return result.value;
+        },
         async write(source, revision) {
           const { write, overlap } = current.current;
           if (!write) throw Error('Read only');

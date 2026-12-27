@@ -67,7 +67,9 @@ export function mountStudio(container, initial, adapter, css) {
       if (!disposed) receive(latest);
     }
   }
-  const app = createApp(Studio, { host: { source: initial.source, save, fail } });
+  const app = createApp(Studio, {
+    host: { source: initial.source, save, fail, live: adapter.live },
+  });
   const vm = app.mount(mount);
   return {
     receive,

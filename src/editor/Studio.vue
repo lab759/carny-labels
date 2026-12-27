@@ -44,6 +44,7 @@ import Stage from './Stage.vue';
 import Border from './Border.vue';
 import { profiles } from '../printing/pipeline';
 import PrintPanel from '../printing/PrintPanel.vue';
+import { useLiveRelay } from '../printing/live';
 import { usePrinter } from '../printing/manager';
 import { surfaces } from '../printing/stock';
 import PrinterMenu from '../printing/PrinterMenu.vue';
@@ -57,11 +58,16 @@ import { identify, serialize, parseLabel } from '../../packages/core/document';
 const props = defineProps(['host']);
 const host = props.host;
 const printer = usePrinter();
+const live = useLiveRelay(host?.live, printer);
+const loadedDevice = computed(() => live.selected?.device ?? printer.detected.value);
 const color = ref('auto');
 const stockSurface = computed(
   () =>
-    surfaces[color.value === 'auto' ? printer.status.value?.labelColor : color.value] ??
-    surfaces.white,
+    surfaces[
+      color.value === 'auto'
+        ? (live.selected?.color ?? printer.status.value?.labelColor)
+        : color.value
+    ] ?? surfaces.white,
 );
 const studioRoot = ref();
 const modal = ref(''),
@@ -339,7 +345,7 @@ function switchDraft(target) {
   commit();
 }
 function apply(i) {
-  const target = printer.detected.value;
+  const target = loadedDevice.value;
   if (i < 0 && target && target !== device.value) {
     if (
       !host &&
@@ -484,6 +490,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
       </div>
       <div class="actions">
         <PrinterMenu
+          :live
           :device
           :compact="mobile"
           :shared="!!host"
@@ -854,6 +861,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
     </main>
   </div>
   <PrintPanel
+    :live
     v-if="modal === 'print'"
     :device
     :split="doc.split"

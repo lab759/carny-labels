@@ -2,10 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { ChevronLeft, ChevronRight, Download, Printer, X } from '@lucide/vue';
 import { usePrinter } from './manager';
-import { decodeJob, encodeJob, profiles, type Device } from './pipeline';
+import StationPicker from './StationPicker.vue';
+import type { LiveClient } from './live';
+import { proofPng, packBitmap, encodeJob, profiles, type Device } from './pipeline';
 import { MAX_LABELS } from './batch';
 
 const props = defineProps<{
+  live: LiveClient;
   device: Device;
   split?: import('../editor/split').Split;
   render: () => Promise<HTMLCanvasElement[]>;
@@ -35,13 +38,55 @@ const options = () => ({
 const png = computed(() => {
   const raw = originals.value[page.value];
   if (!raw) return '';
-  const { data, width, height } = decodeJob(encodeJob(props.device, raw, options()));
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
-  return canvas.toDataURL();
+  return proofPng(encodeJob(props.device, raw, options()));
 });
+const request = ref(''),
+  state = ref('');
+let timer: ReturnType<typeof setTimeout> | undefined;
+let gone = false;
+onUnmounted(() => {
+  gone = true;
+  clearTimeout(timer);
+});
+async function track(cancel = false) {
+  clearTimeout(timer);
+  const tracking = request.value;
+  try {
+    const result = await props.live.call({ op: cancel ? 'cancel' : 'track', job: request.value });
+    if (gone || tracking !== request.value) return;
+    state.value = result.state ?? 'uncertain';
+    if (['pending', 'sending'].includes(state.value)) timer = setTimeout(() => void track(), 2000);
+    else request.value = '';
+  } catch {
+    if (tracking === request.value) {
+      state.value = 'uncertain';
+      request.value = '';
+    }
+  }
+}
+async function submit() {
+  const dest = props.live.selected;
+  if (!dest?.ready || dest.device !== props.device || !valid.value) return;
+  const bitmaps = originals.value.map((image) =>
+    packBitmap(encodeJob(props.device, image, options())),
+  );
+  state.value = 'uncertain';
+  const result = await props.live.call({
+    op: 'submit',
+    id: dest.id,
+    ticket: {
+      device: dest.device,
+      color: dest.color,
+      bitmaps,
+      copies: copies.value,
+      density: density.value,
+    },
+  });
+  if (!result.job) throw Error('Missing request ID');
+  request.value = result.job;
+  state.value = 'pending';
+  if (!gone) await track();
+}
 const printer = usePrinter();
 const { detected, connected, working, isSupported, close, status, config } = printer;
 let controller: AbortController | undefined;
@@ -62,6 +107,10 @@ async function run(action: () => Promise<unknown>) {
 }
 onMounted(() => {
   modal.value?.showModal();
+  if (props.live.enabled)
+    void props.live.discover().catch(() => {
+      error.value = 'Unable to refresh shared printers';
+    });
   busy.value = false;
   void run(async () => {
     const canvases = await props.render();
@@ -142,7 +191,7 @@ async function send() {
             ><Download :size="15" />Save PNG</a
           >
         </div>
-        <fieldset :disabled="busy">
+        <fieldset :disabled="busy || !!request">
           <label
             >Copies per label
             <input
@@ -159,44 +208,73 @@ async function send() {
           <label><input type="checkbox" v-model="dither" /> Atkinson dithering</label>
         </fieldset>
         <p v-if="!valid" role="alert">Use whole copies, up to {{ MAX_LABELS }} labels total.</p>
-        <div v-if="isSupported" class="row">
-          <strong>{{ connected ? 'Connected' : 'Not connected' }}</strong>
-          <template v-if="connected"
-            ><button :disabled="busy || working" @click="run(printer.refresh)">Refresh</button
-            ><button :disabled="busy || working" @click="run(close)">Disconnect</button></template
+        <StationPicker v-if="!request && !busy" :live />
+        <p v-if="state" role="status">
+          Remote request: {{ state }}.
+          {{
+            state === 'uncertain'
+              ? 'Check output before retrying.'
+              : request
+                ? 'Closing does not cancel it.'
+                : ''
+          }}
+        </p>
+        <button v-if="request && state === 'pending'" @click="track(true)">Cancel request</button>
+        <template v-if="live.selected && !request">
+          <p v-if="device !== live.selected.device" role="alert">
+            Stock mismatch. Adapt the design in Printer settings first.
+          </p>
+          <button
+            class="primary"
+            :disabled="
+              busy || !valid || !total || !live.selected.ready || live.selected.device !== device
+            "
+            @click="run(submit)"
           >
-          <button v-else :disabled="busy" class="primary" @click="run(() => printer.connect())">
-            Connect printer
+            Request print · {{ total }} on {{ live.selected.name }}
           </button>
-        </div>
-        <p v-else>
-          Web Serial is unavailable. Use desktop Chrome or Edge over HTTPS or localhost to connect a
-          printer.
-        </p>
-        <p v-if="status">
-          Status: {{ status.printerStatus.replace('_', ' ') }} · {{ status.labelColor }} ·
-          {{ status.paperType.replace('_', ' ') }} · {{ status.labelWidth }} ×
-          {{ status.labelLength }} mm
-        </p>
-        <p v-if="connected && config && detected !== device" role="alert">
-          Stock mismatch. Check the roll and select the matching profile in Printer settings.
-        </p>
-        <p v-if="config">
-          {{ config.dpi }} dpi · Hardware {{ config.hardware }} · Firmware {{ config.firmware }} ·
-          Timeout {{ config.timeout }} · Beep {{ config.beep }}
-        </p>
+        </template>
+        <template v-if="!live.target && !request">
+          <div v-if="isSupported" class="row">
+            <strong>{{ connected ? 'Connected' : 'Not connected' }}</strong>
+            <template v-if="connected"
+              ><button :disabled="busy || working" @click="run(printer.refresh)">Refresh</button
+              ><button :disabled="busy || working" @click="run(close)">Disconnect</button></template
+            >
+            <button v-else :disabled="busy" class="primary" @click="run(() => printer.connect())">
+              Connect printer
+            </button>
+          </div>
+          <p v-else>
+            Web Serial is unavailable. Use desktop Chrome or Edge over HTTPS or localhost to connect
+            a printer.
+          </p>
+          <p v-if="status">
+            Status: {{ status.printerStatus.replace('_', ' ') }} · {{ status.labelColor }} ·
+            {{ status.paperType.replace('_', ' ') }} · {{ status.labelWidth }} ×
+            {{ status.labelLength }} mm
+          </p>
+          <p v-if="connected && config && detected !== device" role="alert">
+            Stock mismatch. Check the roll and select the matching profile in Printer settings.
+          </p>
+          <p v-if="config">
+            {{ config.dpi }} dpi · Hardware {{ config.hardware }} · Firmware {{ config.firmware }} ·
+            Timeout {{ config.timeout }} · Beep {{ config.beep }}
+          </p>
+
+          <p v-if="notice" role="status">{{ notice }}</p>
+          <button v-if="sending" @click="controller?.abort()">Stop after current label</button>
+          <button
+            v-else
+            class="primary"
+            :disabled="busy || working || !connected || detected !== device || !valid || !total"
+            @click="run(send)"
+          >
+            <Printer :size="17" />Print {{ valid && total ? total : '' }}
+            {{ total === 1 ? 'label' : 'labels' }}
+          </button>
+        </template>
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="notice" role="status">{{ notice }}</p>
-        <button v-if="sending" @click="controller?.abort()">Stop after current label</button>
-        <button
-          v-else
-          class="primary"
-          :disabled="busy || working || !connected || detected !== device || !valid || !total"
-          @click="run(send)"
-        >
-          <Printer :size="17" />Print {{ valid && total ? total : '' }}
-          {{ total === 1 ? 'label' : 'labels' }}
-        </button>
       </section>
     </dialog>
   </Teleport>

@@ -40,6 +40,46 @@ try {
   await page.getByRole('button', { name: 'Equipment' }).click();
   await expect(page.locator('.studio')).toBeVisible();
   const station = await context.newPage();
+  await station.addInitScript(() => {
+    let input;
+    window.printed = 0;
+    const port = Object.assign(new EventTarget(), {
+      open: async () => {},
+      close: async () => {},
+      readable: new ReadableStream({
+        start(c) {
+          input = c;
+        },
+      }),
+      writable: new WritableStream({
+        write(bytes) {
+          if (bytes.length > 10) {
+            window.printed++;
+            return;
+          }
+          input.enqueue(
+            bytes[0] === 27
+              ? Uint8Array.of(0, 0, 0, 0, 4, 0, 0, 1, 0, 0, 0, 40, 14, 14, 0)
+              : Uint8Array.of(
+                  ...new TextEncoder().encode('CONFIG'),
+                  0,
+                  0,
+                  203,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  1,
+                  0,
+                  1,
+                ),
+          );
+        },
+      }),
+    });
+    Object.defineProperty(navigator, 'serial', { value: { requestPort: () => port } });
+  });
   await station.goto(page.url());
   await expect(station.locator('.studio')).toBeVisible();
   await page.getByText('Main Switch', { exact: true }).last().click();
@@ -50,6 +90,30 @@ try {
   await page.getByRole('button', { name: 'Queue for print review' }).click();
   await expect(station.getByText('Queued for review · clear')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Proof ready' })).toBeVisible();
+  const click = (tab, name) =>
+    tab.getByRole('button', { name, exact: typeof name === 'string' }).click({ timeout: 10000 });
+  await click(station, 'Printer settings');
+  await click(station, 'Connect printer');
+  await click(station, 'Start sharing');
+  await expect(station.getByText('Stop sharing')).toBeVisible();
+  await click(station, 'Close settings');
+  await click(page, /^Preview/);
+  const dest = page.locator('dialog[open] .station-picker select');
+  await expect(dest).toContainText('Desk printer');
+  await dest.selectOption({ index: 1 });
+  await click(page, /Request print/);
+  await click(station, 'Reject');
+  await expect(page.getByText(/Remote request: rejected/)).toBeVisible();
+  expect(await station.evaluate(() => window.printed)).toBe(0);
+  await click(page, /Request print/);
+  await click(station, 'Approve & print');
+  await expect(page.getByText(/Remote request: sent/)).toBeVisible();
+  expect(await station.evaluate(() => window.printed)).toBe(1);
+  await click(station, 'Disconnect');
+  await expect(station.getByText('Connect printer')).toBeVisible();
+  await click(page, 'Find shared printers');
+  await expect(dest).not.toContainText('Desk printer');
+  await page.keyboard.press('Escape');
   await station.close();
   // Reproduce Coding's .areaView: a column with a minimum but no fixed height.
   await page.setViewportSize({ width: 710, height: 1290 });

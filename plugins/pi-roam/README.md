@@ -44,6 +44,14 @@ The open writable browser generates and caches a **first-row** PNG via the print
 
 **Queue for print review** marks the current revision in the shared library. On another signed-in device with edit access and a serial-connected printer, open that label, review the actual batch under **Preview & print**, connect and explicitly confirm. Clear the flag after reviewing. Any design change clears it automatically. This is a shared review flag, not a background spooler, acknowledgement of printing or exclusive job lock. Coordinate operators to avoid duplicates. Web Serial needs a supported browser and secure context. No tool sends bytes to hardware.
 
+## Live printer sharing
+
+1. On the connected device, open an editable label → **Printer settings** → **Connect printer**. Check the stock, give the station a name and choose **Start sharing**. Default: only your signed-in devices. The broader option also accepts requests from editors of this particular label and allows its agents to discover the printer via `printers`. Keep this editor open.
+2. On another client with edit access, choose **Preview & print** → **Find shared printers**, select a destination and request the print. No Web Serial is needed on this client. Cancel while pending; closing the dialog alone does not cancel.
+3. Review the actual dots, copies and density on the connected device. Reject or **Approve & print**. Every request needs approval. **Sent** means serial writes completed, not proof of paper output. Check physical output before retrying an uncertain request.
+
+Sharing is off by default. Stop sharing or disconnect to withdraw the printer. Presence expires after 45 seconds without a heartbeat; pending requests expire after 90 seconds. The server holds one request per station in memory, not a persistent spool. Only fixed-size packed bitmaps and bounded print settings cross the relay; the connected client builds commands and checks stock and readiness before each write.
+
 ## Integration details
 
 - `packages/core/` contains the validated design model, stock profiles, templates, batch and layout functions. The standalone app and Pi web view share `src/editor/Studio.vue`, `src/editor/mount.js`, browser rendering and print transport. The React view mounts the compiled Vue app in a shadow root with container-relative breakpoints. No iframe or standalone service worker.

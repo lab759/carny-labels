@@ -1,16 +1,33 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import type { LiveClient } from './live';
+import StationPicker from './StationPicker.vue';
+import { ref, watch } from 'vue';
 import { Printer, X } from '@lucide/vue';
 import { surfaces, type Surface } from './stock';
 import type { Device } from './pipeline';
 import { usePrinter } from './manager';
-defineProps<{ device: Device; compact: boolean; shared: boolean }>();
+const props = defineProps<{
+  live: LiveClient;
+  device: Device;
+  compact: boolean;
+  shared: boolean;
+}>();
 const emit = defineEmits<{ adapt: [device: Device] }>();
 const color = defineModel<Surface | 'auto'>({ required: true });
 const printer = usePrinter();
 const { detected, status, connected, config, working, isSupported, rawStatus, rawConfig } = printer;
 const dialog = ref<HTMLDialogElement>();
 const error = ref('');
+function show() {
+  dialog.value?.showModal();
+  if (props.live.enabled) void run(props.live.discover);
+}
+watch(
+  () => props.live.incoming,
+  (job) => {
+    if (job && !dialog.value?.open) dialog.value?.showModal();
+  },
+);
 async function run(action: () => Promise<void>) {
   error.value = '';
   try {
@@ -26,10 +43,15 @@ async function run(action: () => Promise<void>) {
     class="printer-launch"
     aria-label="Printer settings"
     :title="connected ? 'Printer connected' : 'Printer settings'"
-    @click="dialog?.showModal()"
+    @click="show"
   >
     <Printer :size="18" /><span v-if="!compact">{{
-      connected ? `${detected ?? 'Printer'} · ${status?.labelColor ?? '…'}` : 'Printer'
+      live.incoming
+        ? 'Print request'
+        : (live.selected?.name ??
+          (connected
+            ? `${detected ?? 'Printer'} · ${status?.labelColor ?? '…'}${live.sharing ? ' · Shared' : ''}`
+            : 'Printer'))
     }}</span
     ><span v-if="connected && detected !== device">⚠</span><i v-if="connected" />
   </button>
@@ -39,6 +61,34 @@ async function run(action: () => Promise<void>) {
         <strong>Printer & stock</strong
         ><button aria-label="Close settings" @click="dialog?.close()"><X :size="18" /></button>
       </div>
+      <section v-if="live.incoming" class="request">
+        <strong>Remote print request · {{ live.incoming.ticket.device }}</strong>
+        <p>
+          {{ live.incoming.ticket.bitmaps.length }} designs ×
+          {{ live.incoming.ticket.copies }} copies · {{ live.incoming.ticket.color }} · Density
+          {{ live.incoming.ticket.density }}
+        </p>
+        <img :src="live.preview" alt="Requested dots" />
+        <label v-if="live.incoming.ticket.bitmaps.length > 1"
+          >Review design
+          <select v-model="live.page">
+            <option v-for="(_, i) in live.incoming.ticket.bitmaps" :key="i" :value="i">
+              {{ i + 1 }}
+            </option>
+          </select></label
+        >
+        <div>
+          <button
+            class="connect"
+            :disabled="working || live.sending || status?.printerStatus !== 'ready'"
+            @click="live.decide(true)"
+          >
+            Approve & print</button
+          ><button :disabled="live.sending" @click="live.decide(false)">Reject</button>
+        </div>
+      </section>
+      <p v-if="live.message">{{ live.message }}</p>
+      <p v-if="live.error" role="alert">{{ live.error }}</p>
       <p v-if="!isSupported">
         Local printing requires desktop Chrome or Edge on HTTPS or localhost.
       </p>
@@ -81,6 +131,50 @@ async function run(action: () => Promise<void>) {
           Connect printer
         </button></template
       >
+      <section v-if="live.enabled && connected && detected" class="sharing">
+        <strong>Pi Roam sharing</strong>
+        <template v-if="live.sharing"
+          ><p>Sharing {{ live.name }} · Approval required</p>
+          <button :disabled="live.sending" @click="live.stop">Stop sharing</button>
+        </template>
+        <template v-else-if="!printer.sharing.value">
+          <input
+            aria-label="Station name"
+            placeholder="Station name"
+            maxlength="48"
+            v-model="live.name"
+          />
+          <select aria-label="Sharing mode" v-model="live.mode">
+            <option value="review">My devices + label editors</option>
+            <option value="mine">Only my devices</option>
+          </select>
+          <small
+            >{{
+              live.mode === 'mine'
+                ? 'Only your signed-in devices can request a print. Review it here.'
+                : 'Your devices and editors of this label can request a print. Review it here.'
+            }}
+            Keep this editor open.</small
+          >
+          <button
+            :disabled="working || live.starting || status?.printerStatus !== 'ready'"
+            @click="live.start"
+          >
+            Start sharing
+          </button>
+        </template>
+        <small v-else-if="!live.starting">Sharing from another open editor on this page.</small>
+      </section>
+      <StationPicker :live />
+      <button
+        v-if="live.selected && live.selected.device !== device"
+        @click="
+          emit('adapt', live.selected.device as Device);
+          dialog?.close();
+        "
+      >
+        Adapt to remote {{ live.selected.device }}
+      </button>
       <label
         >Stock preview
         <select v-model="color" aria-label="Stock preview">
@@ -94,9 +188,39 @@ async function run(action: () => Promise<void>) {
   </dialog>
 </template>
 <style scoped>
+.sharing,
+.request {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #edf5f5;
+  min-width: 0;
+}
+.request img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.printer-box select,
+.printer-box input {
+  background: white;
+  border: 1px solid #cad9d9;
+  border-radius: 8px;
+  padding: 7px;
+  min-width: 0;
+}
+
 .printer-launch {
   position: relative;
   padding-inline: 6px !important;
+  span:first-of-type {
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 i {
   position: absolute;

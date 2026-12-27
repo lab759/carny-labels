@@ -128,6 +128,7 @@ export function createPrinter() {
   }
   return {
     connected,
+    sharing: ref(false),
     detected,
     isSupported,
     working,

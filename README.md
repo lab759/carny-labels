@@ -19,7 +19,9 @@ To use the same editor inside Pi Roam, see [installation, chat examples and test
 
 ## Direct printing
 
-Use the full app on HTTPS or localhost in a desktop browser with Web Serial, e.g. Chrome or Edge. Make the printer available as a serial port first, select the matching profile, then choose **Connect printer** in the print dialog. Web Serial access requires browser permission. The app opens the port at 115200 baud and disconnects on closing the dialog. Test **one** label before a batch. If a batch stops, inspect the output before retrying. The new pipeline still needs hardware acceptance on both printers.
+Use the full app on HTTPS or localhost in a desktop browser with Web Serial, e.g. Chrome or Edge. Pair the printer first. Open **Printer settings** in the toolbar or **Preview & print**, select **Connect printer**, and choose the printer’s outgoing Bluetooth serial port. The connection (115200 baud) survives closing the dialog; disconnect explicitly or close the last editor. Use **Refresh stock** after changing rolls. Diagnostics includes the raw replies.
+
+The app matches gapped stock dimensions to the two supported profiles, not to a unique model identifier. Starting a blank label follows detected stock; existing artwork is not silently resized. Switch drafts in the standalone app or explicitly adapt in Pi Roam. Stock preview colour (including the manual override) affects only the editor, never the printed dots. Test **one** label before a batch. If a batch stops, inspect the output before retrying. PM220 hardware acceptance is pending.
 
 The hosted build includes an offline cache after a successful first load on a secure origin. Install using the browser's install action where supported. The single-file embedded preview does not install a service worker or connect to serial devices in an iframe.
 

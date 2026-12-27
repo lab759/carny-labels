@@ -106,7 +106,7 @@ export const iconGroups = {
     Box,
   },
 };
-// Keep the flat identifiers used by both renderers and saved documents.
+// Keep the flat identifiers used by the SVG editor and saved documents.
 export const icons = { ...iconGroups.Medicine, ...iconGroups.Danger, ...iconGroups.Everyday };
 export { templates, borders, make } from '../../packages/core/catalog';
 export const measure = document.createElement('canvas').getContext('2d');
