@@ -3,7 +3,7 @@ import { afterEach, beforeEach, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BACKGROUND_CONTEXT as context, until } from '@earendil-works/pi-roam/v1';
 import { type KindServer, kindServer, within } from '@earendil-works/pi-roam/v1/testing';
-import { Label } from '../contract.ts';
+import { Label, Personal } from '../contract.ts';
 import { labelsPlugin } from '../plugin.ts';
 import { design, serialize } from '../generated/core/index.ts';
 import server from '../server.ts';
@@ -38,5 +38,36 @@ it('checks revisions atomically, rejects invalid input and keeps viewers read-on
     assert.equal(ref.queue, undefined);
     assert.equal(ref.proof, undefined);
     await until(ref.snapshot!, (s) => s.revision === 2, within('persisted', ctx));
+  });
+});
+
+it('isolates personal labels by authenticated person, rejects stale deletion and leaves native labels untouched', async () => {
+  const ann = await k.person('Ann'),
+    bob = await k.person('Bob');
+  const label = await k.thingIn(k.pi);
+  const source = serialize(design({ title: 'Not shared' }));
+  const id = await k.holding(ann, k.pi, label, async (ref, ctx) => {
+    const shelf = await ctx.get(Personal, { id: '' });
+    const id = await shelf.create!({ name: 'Secret', folder: 'Tools', source }, ctx);
+    await until(shelf.list!, (rows) => rows.length === 1, within('created', ctx));
+    assert.equal(shelf.list!.value[0]?.name, 'Secret');
+    assert.equal(ref.snapshot!.value.revision, 0);
+    return id;
+  });
+  await k.holding(bob, k.pi, label, async (_, ctx) => {
+    const foreign = await ctx.get(Personal, { id });
+    assert.deepEqual(foreign.current!.value, []);
+    assert.deepEqual(foreign.list!.value, []);
+    await assert.rejects(foreign.remove!({ revision: 1 }, ctx));
+    await assert.rejects(foreign.save!({ revision: 1, source }, ctx));
+  });
+  await k.holding(ann, k.pi, label, async (_, ctx) => {
+    const mine = await ctx.get(Personal, { id });
+    assert.equal(mine.current!.value[0]?.source, source);
+    await mine.organize!({ name: 'Renamed', folder: 'Lab', revision: 1 }, ctx);
+    await assert.rejects(mine.remove!({ revision: 1 }, ctx));
+    await mine.remove!({ revision: 2 }, ctx);
+    await until(mine.list!, (rows) => !rows.length, within('removed', ctx));
+    await assert.rejects(mine.save!({ revision: 2, source }, ctx));
   });
 });

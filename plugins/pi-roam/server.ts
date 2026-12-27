@@ -1,7 +1,30 @@
 import { LivePrinters } from './relay.ts';
-import { defineFacet, bool, invalid, keyed, method, obj, str } from '@earendil-works/pi-roam/v1';
+import {
+  allow,
+  deny,
+  constant,
+  PersonId,
+  opt,
+  defineFacet,
+  bool,
+  invalid,
+  keyed,
+  method,
+  obj,
+  str,
+} from '@earendil-works/pi-roam/v1';
 import { thingServer, serveSelections } from '@earendil-works/pi-roam/v1/server';
-import { AllLabels, Label, LabelId, Revision, Snapshot, Source, messages } from './contract.ts';
+import {
+  Personal,
+  PersonalData,
+  AllLabels,
+  Label,
+  LabelId,
+  Revision,
+  Snapshot,
+  Source,
+  messages,
+} from './contract.ts';
 import { labelsPlugin } from './plugin.ts';
 import { parseLabel, serialize, profiles } from './generated/core/index.ts';
 
@@ -35,21 +58,181 @@ function checkRevision(actual: number, expected: number) {
 function refused() {
   return invalid('args', 'Invalid label or proof', { message: messages.message('invalid') });
 }
+function normalize(source: string) {
+  let normalized: string;
+  try {
+    normalized = serialize(parseLabel(JSON.parse(source)));
+    if (Buffer.byteLength(normalized) > 2 * 1024 * 1024) throw Error();
+  } catch {
+    throw refused();
+  }
+  return normalized;
+}
+function verifyProof(source: string, png: string) {
+  const { device } = parseLabel(JSON.parse(source));
+  const { width, height } = profiles[device];
+  const header = Buffer.from(png.slice(0, 32), 'base64');
+  if (
+    !/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png) ||
+    header.length !== 24 ||
+    header.readUInt32BE(16) !== width ||
+    header.readUInt32BE(20) !== height
+  )
+    throw refused();
+}
+// Only the server can choose the owner key. No personal record is a workspace thing.
+const Shelves = labelsPlugin.document('shelves', {
+  version: 1,
+  keyed: true,
+  persist: true,
+  schema: PersonalData,
+  initial: () => ({ entries: [] }),
+  checkpointWhen: (_, __, info) => info.deltasSinceBase >= 16,
+});
+const ShelfStore = labelsPlugin.local('shelf-store', {
+  version: 1,
+  params: {},
+  members: {
+    shelves: keyed(PersonalData),
+    change: method(
+      obj({
+        person: PersonId,
+        id: str(),
+        revision: Revision,
+        op: str(),
+        name: opt(str()),
+        folder: opt(str()),
+        source: opt(Source),
+        queued: opt(bool()),
+        png: opt(str()),
+      }),
+      Revision,
+    ),
+  },
+});
 export default defineFacet((host) => {
   const relay = new LivePrinters();
+  host.serve(ShelfStore, (_, self) => {
+    const shelves = self.document(Shelves);
+    return {
+      shelves,
+      change: ({ person, id, revision, op, name, folder, source, queued, png }, ctx) => {
+        const data = source === undefined ? undefined : normalize(source);
+        return shelves.change(
+          person,
+          (draft) => {
+            const entries = draft.entries;
+            const index = entries.findIndex((item) => item.id === id);
+            if (name !== undefined && !name.trim()) throw refused();
+            if (op === 'create' && index < 0 && data && name) {
+              entries.push({
+                name: name.trim(),
+                folder: folder?.trim() ?? '',
+                id,
+                snapshot: { revision: 1, source: data, proof: '' },
+              });
+              return 1;
+            }
+            const item = entries[index];
+            if (!item) throw refused();
+            const value = item.snapshot;
+            checkRevision(value.revision, revision);
+            if (op === 'remove') {
+              entries.splice(index, 1);
+              return 0;
+            }
+            if (op === 'organize' && name) {
+              item.name = name.trim();
+              item.folder = folder?.trim() ?? '';
+              return ++value.revision;
+            }
+            if (op === 'save' && data) {
+              value.source = data;
+              value.proof = '';
+              value.queued = false;
+              return ++value.revision;
+            }
+            if (op === 'queue' && queued !== undefined) value.queued = queued;
+            else if (op === 'proof' && png) {
+              verifyProof(value.source, png);
+              value.proof = png;
+            } else throw refused();
+            return value.revision;
+          },
+          ctx,
+        );
+      },
+    };
+  });
+  host.serve(
+    Personal,
+    ({ id }, _, { person }, self) => {
+      const store = self.get(ShelfStore, {});
+      const shelf = store.shelves.at(person);
+      return {
+        list: self.derive([shelf], ([data]) =>
+          data.entries
+            .map(({ snapshot, name, folder, id }) => ({
+              id,
+              name,
+              folder,
+              device: JSON.parse(snapshot.source).device as string,
+              revision: snapshot.revision,
+              queued: !!snapshot.queued,
+            }))
+            .reverse(),
+        ),
+        current: self.derive([shelf], ([data]) => {
+          const entry = data.entries.find((item) => item.id === id);
+          return entry ? [entry.snapshot] : [];
+        }),
+        create: async (args, ctx) => {
+          const key = crypto.randomUUID();
+          await store.change({ ...args, person, id: key, revision: 0, op: 'create' }, ctx);
+          return key;
+        },
+        save: (args, ctx) => store.change({ ...args, person, id, op: 'save' }, ctx),
+        queue: async (args, ctx) => {
+          await store.change({ ...args, person, id, op: 'queue' }, ctx);
+          return null;
+        },
+        proof: async (args, ctx) => {
+          await store.change({ ...args, person, id, op: 'proof' }, ctx);
+          return null;
+        },
+        organize: async (args, ctx) => {
+          await store.change({ ...args, person, id, op: 'organize' }, ctx);
+          return null;
+        },
+        remove: async (args, ctx) => {
+          await store.change({ ...args, person, id, op: 'remove' }, ctx);
+          return null;
+        },
+        live: async (args) => {
+          if (!shelf.value.entries.some((item) => item.id === id)) throw refused();
+          const response = relay.handle({ person, label: `personal:${person}:${id}` }, args);
+          if (args.op === 'submit' && response.job)
+            setTimeout(() => relay.sweep(Date.now()), 91000).unref();
+          return response;
+        },
+      };
+    },
+    {
+      admit: (_, principal) =>
+        constant(
+          principal.kind === 'person'
+            ? allow({ person: principal.person, granted: ['write'] })
+            : deny('Personal library requires a person'),
+        ),
+    },
+  );
   serveSelections(host, [AllLabels]);
   host.serve(Store, (_, self) => {
     const labels = self.document(Labels);
     return {
       labels,
       save: async ({ id, source, revision }, ctx) => {
-        let normalized: string;
-        try {
-          normalized = serialize(parseLabel(JSON.parse(source)));
-          if (Buffer.byteLength(normalized) > 2 * 1024 * 1024) throw Error();
-        } catch {
-          throw refused();
-        }
+        const normalized = normalize(source);
         return labels.change(
           id,
           (draft) => {
@@ -77,16 +260,7 @@ export default defineFacet((host) => {
           id,
           (draft) => {
             checkRevision(draft.revision, revision);
-            const { device } = parseLabel(JSON.parse(draft.source));
-            const { width, height } = profiles[device];
-            const header = Buffer.from(png.slice(0, 32), 'base64');
-            if (
-              !/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png) ||
-              header.length !== 24 ||
-              header.readUInt32BE(16) !== width ||
-              header.readUInt32BE(20) !== height
-            )
-              throw refused();
+            verifyProof(draft.source, png);
             draft.proof = png;
             return null;
           },

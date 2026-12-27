@@ -1,5 +1,7 @@
 import {
   editor,
+  Server,
+  PersonId,
   arr,
   type IdOf,
   int,
@@ -48,17 +50,39 @@ const live = method(
     error: opt(str()),
   }),
 );
+const studioMethods = {
+  live,
+  save: method(obj({ revision: Revision, source: Source }), Revision),
+  queue: method(obj({ revision: Revision, queued: bool() })),
+  proof: method(obj({ revision: Revision, png: str({ max: 160000 }) })),
+};
+const entryName = str({ min: 1, max: 160 });
+const folder = str({ max: 64 });
+const meta = { id: key, name: entryName, folder };
+export const PersonalData = obj({ entries: arr(obj({ ...meta, snapshot: Snapshot })) });
+export const Personal = labelsPlugin.remote('personal', {
+  version: 1,
+  params: { id: key },
+  hostAddress: () => Server(),
+  admission: obj({ person: PersonId }),
+  state: {
+    list: arr(obj({ ...meta, device: key, revision: Revision, queued: bool() })),
+    current: arr(Snapshot, { max: 1 }),
+  },
+  methods: {
+    ...studioMethods,
+    create: method(obj({ name: entryName, folder, source: Source }), key),
+    organize: method(obj({ name: entryName, folder, revision: Revision })),
+    remove: method(obj({ revision: Revision })),
+  },
+  ticks: { write: { gives: ['save', 'proof', 'queue', 'live', 'create', 'organize', 'remove'] } },
+});
 export const Label = labelsPlugin.thing('label', {
   version: 1,
   make: { atLeast: editor },
   input: obj({ source: opt(Source) }),
   state: { snapshot: Snapshot },
-  methods: {
-    live,
-    save: method(obj({ revision: Revision, source: Source }), Revision),
-    queue: method(obj({ revision: Revision, queued: bool() })),
-    proof: method(obj({ revision: Revision, png: str({ max: 160000 }) })),
-  },
+  methods: studioMethods,
   ticks: {
     read: { label: messages.message('read'), gives: ['snapshot'], atLeast: viewer },
     write: {
