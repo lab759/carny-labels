@@ -48,6 +48,14 @@ The open writable browser generates and caches a **first-row** PNG via the print
 
 **Queue for print review** marks the current revision in the shared library. On another signed-in device with edit access and a serial-connected printer, open that label, review the actual batch under **Preview & print**, connect and explicitly confirm. Clear the flag after reviewing. Any design change clears it automatically. This is a shared review flag, not a background spooler, acknowledgement of printing or exclusive job lock. Coordinate operators to avoid duplicates. Web Serial needs a supported browser and secure context. No tool sends bytes to hardware.
 
+## Project label manager
+
+Choose **Home → Carny Labels → Project label managers**, select a project and choose **Add manager to project**. Alternatively use **+ New** in the project’s Settings and select **Carny Labels manager**. Pi enforces one per place and does not allow one inside an individual session.
+
+This is a live index, not a storage location. It shows native labels in the project and its accessible conversations, grouped by origin. Global labels inherited from above and private My library entries are not included. Search by label or conversation, filter by printer or location, or follow a link to the original. A `+` on the count means there are more rows; use **Load more labels** to include them. Duplicate copies artwork and batch rows within the source location. Delete requires confirmation and removes the original for everyone. Deleting the manager itself leaves labels in place.
+
+Agents with sufficient project access can use `carny__labels__manager` (`make`, `list`). Listing uses the calling agent's own permissions, not the human viewer's. The manager does not grant access to other conversations.
+
 ## Live printer sharing
 
 1. On the connected device, open an editable label → **Printer settings** → **Connect printer**. Check the stock, give the station a name and choose **Start sharing**. Default: only your signed-in devices. For native labels the broader option also accepts requests from editors of this particular label and allows its agents to discover the printer via `printers`. Keep this editor open.

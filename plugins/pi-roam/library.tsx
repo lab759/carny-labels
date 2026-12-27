@@ -1,4 +1,4 @@
-import { PI_WORKSPACE, type WorkspaceId } from '@earendil-works/pi-roam/v1';
+import { mayMake, PI_WORKSPACE, type WorkspaceId } from '@earendil-works/pi-roam/v1';
 import {
   type AppProps,
   homePath,
@@ -10,6 +10,7 @@ import {
   useMakeIn,
   useSelection,
   useThing,
+  useThings,
   useWorkspace,
   useTargetNames,
 } from '@earendil-works/pi-roam/v1/web';
@@ -17,7 +18,7 @@ import type { HomeTileProps } from '@earendil-works/pi-roam/v1/web/home';
 import { useLayoutEffect, useState, useEffect, useMemo } from 'react';
 import { SessionWorkspace } from '@earendil-works/pi-roam/v1/sessions';
 import { Editor } from './editor.tsx';
-import { Personal, Label, LibraryApp, AllLabels, type LabelId } from './contract.ts';
+import { Manager, Personal, Label, LibraryApp, AllLabels, type LabelId } from './contract.ts';
 import { design, serialize, templates, parseLabel } from './generated/core/index.ts';
 import { proof } from './generated/studio.js';
 export function Tile({ onTile }: HomeTileProps) {
@@ -47,7 +48,7 @@ export function Tile({ onTile }: HomeTileProps) {
   );
   return null;
 }
-const card = {
+export const card = {
   display: 'grid',
   gap: 6,
   padding: 12,
@@ -60,12 +61,12 @@ const card = {
   minWidth: 0,
   overflowWrap: 'anywhere' as const,
 };
-const grid = {
+export const grid = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill,minmax(min(180px,100%),1fr))',
   gap: 12,
 };
-function Preview({ png }: { png: string }) {
+export function Preview({ png }: { png: string }) {
   return (
     <div
       style={{
@@ -267,6 +268,7 @@ function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string)
     <div style={{ height: '100%', overflow: 'auto', padding: 20 }}>
       <div style={{ maxWidth: 1050, margin: 'auto', display: 'grid', gap: 20 }}>
         <h1 style={{ fontWeight: 700, fontSize: 24 }}>Carny Labels</h1>
+        <ProjectPicker />
         <Gallery open={open} />
         <input
           style={card}
@@ -365,7 +367,7 @@ function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string)
     </div>
   );
 }
-const textButton = {
+export const textButton = {
   cursor: 'pointer',
   textDecoration: 'underline',
   fontSize: 13,
@@ -636,5 +638,76 @@ function CopyToChat({ name, source }: { name: string; source: string }) {
       </button>
       {action.error}
     </div>
+  );
+}
+
+const containers = { containers: true } as const;
+function ProjectPicker() {
+  const places = useRolePlaces(PI_WORKSPACE, containers);
+  const [choice, choose] = useState('');
+  if (places.kind !== 'ready') return null;
+  const projects = places.rows.filter((p) => p.path.length > 1);
+  if (!projects.length) return null;
+  const selected = projects.find((p) => p.workspace === choice);
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Project label managers</summary>
+      <p style={{ fontSize: 13, marginBlock: 8 }}>
+        One optional manager per project. It lists existing labels without copying them.
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <select
+          aria-label="Choose project"
+          style={{ ...card, maxWidth: '100%' }}
+          value={choice}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Choose project…</option>
+          {projects.map((p) => (
+            <option key={p.workspace} value={p.workspace}>
+              {p.path
+                .slice(1)
+                .map((part) => part.name)
+                .join(' / ')}
+            </option>
+          ))}
+        </select>
+        {selected && <ManagerLink key={selected.workspace} workspace={selected.workspace} />}
+      </div>
+    </details>
+  );
+}
+function ManagerLink({ workspace }: { workspace: WorkspaceId }) {
+  const hold = useThings(workspace, { kind: Manager, from: 'here' });
+  const place = useWorkspace(workspace, ['makes']);
+  const make = useMakeIn();
+  const links = useLinks();
+  const action = useAction();
+  if (hold.kind !== 'ready' || place.kind !== 'ready') return <small>Checking project…</small>;
+  const row = hold.rows[0];
+  if (row)
+    return (
+      <a style={card} href={links.href({ kind: 'thing', workspace, thing: row.thing })}>
+        Open manager
+      </a>
+    );
+  if (!mayMake(place.held.data.makes, Manager))
+    return <small>Manager not available with your access.</small>;
+  return (
+    <>
+      <button
+        style={card}
+        disabled={action.pending}
+        onClick={async () => {
+          const r = await action.run((ctx) =>
+            make(workspace, Manager, { name: 'Carny Labels', input: {} }, ctx),
+          );
+          if (r.kind === 'done') links.open({ kind: 'thing', workspace, thing: r.value.thing });
+        }}
+      >
+        Add manager to project
+      </button>
+      <div role="alert">{action.error}</div>
+    </>
   );
 }

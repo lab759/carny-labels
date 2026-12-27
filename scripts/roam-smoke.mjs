@@ -2,7 +2,7 @@
 // This never starts, changes or signs into the user's Pi.
 import { chromium, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, cp } from 'node:fs/promises';
+import { mkdtemp, rm, cp, readFile, writeFile } from 'node:fs/promises';
 import { join, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 const root = await mkdtemp(join(tmpdir(), 'carny-test-'));
@@ -20,6 +20,27 @@ try {
     recursive: true,
     filter: (f) => basename(f) !== 'node_modules',
   });
+  // Only the disposable Pi gets these setup buttons, never the installed plugin.
+  const shelf = join(plugin, 'library.tsx');
+  const original = await readFile(shelf, 'utf8');
+  await writeFile(
+    shelf,
+    original.replace(
+      '<Gallery open={open} />',
+      '<Fixtures workspace={workspace}/><Gallery open={open} />',
+    ) +
+      `
+  function Fixtures({workspace}){
+    const [project,setProject]=useState(''),[session,setSession]=useState('');
+    const hold=useWorkspace(session||project||workspace,['makes']);const action=useAction();const make=useMakeIn();
+    const maker=hold.kind==='ready'?hold.held.can.make:undefined;
+    return <><button disabled={!maker} onClick={async()=>{
+      if(session){await action.run(ctx=>make(session,Label,{name:'Fixture label',input:{source:serialize(design())}},ctx));return;}
+      const args=project?{name:'Equipment chat',kind:SessionWorkspace.name,input:{}}:{name:'Fixture project',kind:'pi.coding.project',input:{folder:${JSON.stringify(root)}}};
+      const result=await action.run(ctx=>maker.makeWorkspace(args,ctx));if(result.kind==='done')(project?setSession:setProject)(result.value.workspace);
+    }}>{session?'Seed label':project?'Seed conversation':'Seed project'}</button>{action.error}</>;
+  }`,
+  );
   pi('start', '--host', '127.0.0.1', '--port', '0');
   pi('plugin', 'install', plugin, '--yes');
   const url = pi('login', '--link').match(/http[^\s]+/)[0];
@@ -179,8 +200,44 @@ try {
   await click(page, 'Cancel');
   await click(page, /Switch test P21/);
   await expect(page.locator('.stage svg text').filter({ hasText: 'Home Lab' })).toBeVisible();
+  await click(page, '‹ My library');
+  await click(page, 'Seed project');
+  await click(page, 'Seed conversation');
+  await click(page, 'Seed label');
+  await expect(page.getByRole('link', { name: /Fixture label/ })).toBeVisible();
+  await page.getByText('Project label managers', { exact: true }).click();
+  await page.getByLabel('Choose project').selectOption({ label: 'Fixture project' });
+  await click(page, 'Add manager to project');
+  await expect(page.getByRole('heading', { name: '1 project label' })).toBeVisible();
+  await expect(page.getByText(/Equipment chat · 1/)).toBeVisible();
+  await page.getByLabel('Filter by printer').selectOption('PM220');
+  await expect(page.getByText(/No matches in the loaded labels/)).toBeVisible();
+  await page.getByLabel('Filter by printer').selectOption('P21');
+  await expect(page.getByText('Fixture label', { exact: true })).toBeVisible();
+  await page.getByLabel('Filter by conversation').selectOption({ index: 1 });
+  await click(page, 'Duplicate');
+  await click(page, 'Create copy');
+  await expect(page.getByRole('heading', { name: '2 project labels' })).toBeVisible();
+  await page.getByLabel('Search project labels').fill('copy');
+  await click(page, 'Rename');
+  await page.getByLabel('Label name', { exact: true }).fill('Test copy');
+  await click(page, 'Save name');
+  await expect(page.getByText('Test copy', { exact: true })).toBeVisible();
+  await click(page, 'Delete');
+  await click(page, 'Cancel');
+  await click(page, 'Delete');
+  await click(page, 'Confirm delete');
+  await expect(page.getByRole('heading', { name: '1 project label' })).toBeVisible();
+  await page.getByLabel('Search project labels').fill('');
+  await click(page, 'Save to library');
+  await expect(page.getByText('Copy saved to My library')).toBeVisible();
+  await page.getByRole('link', { name: 'Open label' }).click();
+  await expect(page.locator('.studio')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage label' })).toBeVisible();
   expect(errors).toEqual([]);
-  console.log('Home, Studio, live edits, queue, mobile preview and saved proof passed.');
+  console.log(
+    'Home, Studio, live edits, queue, mobile preview, personal library and project manager passed.',
+  );
 } finally {
   await browser?.close();
   pi('stop');

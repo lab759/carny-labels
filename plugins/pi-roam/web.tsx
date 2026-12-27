@@ -1,3 +1,4 @@
+import { ProjectLabels } from './manager.tsx';
 import { Library, Tile, ManageLabel, SaveCopy } from './library.tsx';
 import { homePart } from '@earendil-works/pi-roam/v1/web/home';
 import { labelsPlugin } from './plugin.ts';
@@ -11,7 +12,7 @@ import {
 } from '@earendil-works/pi-roam/v1/web';
 import { thingMention } from '@earendil-works/pi-roam/v1/web/mentions';
 import { Editor } from './editor.tsx';
-import { LibraryApp, Label, LabelView, messages } from './contract.ts';
+import { LibraryApp, Label, LabelView, Manager, ManagerView, messages } from './contract.ts';
 
 export default defineFacet((_, self) => {
   appView(self, {
@@ -19,9 +20,23 @@ export default defineFacet((_, self) => {
     title: messages.message('title'),
     icon: DraftIcon,
     component: Library,
-    route:{parse:segments=>({value:undefined,inner:segments}),format:()=>[]},
+    route: { parse: (segments) => ({ value: undefined, inner: segments }), format: () => [] },
   });
   homePart(self, { slot: 'tile', part: labelsPlugin.id('tile'), component: Tile });
+  thingPage(self, Manager, {
+    title: messages.message('manager'),
+    icon: DraftIcon,
+    face: { share: false },
+    views: [
+      {
+        id: ManagerView,
+        title: messages.message('manager'),
+        area: 'main',
+        component: ProjectLabels,
+        read: [],
+      },
+    ],
+  });
   thingPage(self, Label, {
     title: messages.message('label'),
     icon: DraftIcon,
