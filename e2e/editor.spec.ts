@@ -311,3 +311,34 @@ test('layer grouping, locking, spacing and drag reorder', async ({ page, isMobil
     await expect(page.locator('.layer-entry').first()).toContainText('Coffee');
   }
 });
+
+test('one sticker: whole outline or individual half borders', async ({ page, isMobile }) => {
+  await page.getByLabel('Split mode').selectOption('vertical');
+  await expect(page.locator('.size')).toContainText('20 × 14 mm');
+  async function borderPixel() {
+    const proof = await preview(page);
+    const sample = await proof.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      return [
+        canvas.width,
+        canvas.height,
+        ...[5, 137, 142].map((x) => ctx.getImageData(x, 48, 1, 1).data[0]),
+      ];
+    });
+    await button(page, 'Close').click();
+    return sample;
+  }
+  expect(await borderPixel()).toEqual([284, 96, 0, 255, 255]);
+  await button(page, 'Borders').click();
+  await page.getByLabel('Border placement').selectOption('each');
+  if (isMobile) await page.getByTitle('Close', { exact: true }).click();
+  expect(await borderPixel()).toEqual([284, 96, 0, 0, 255]);
+  await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
+  await page.getByLabel('Split mode').selectOption('horizontal');
+  await expect(page.locator('.size')).toContainText('30 × 20 mm');
+});

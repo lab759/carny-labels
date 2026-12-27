@@ -62,3 +62,7 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 - [x] Group/ungroup (flat groups), lock/unlock, reorder by grip, and distribute three or more layers by equal gaps. Grouped items move as one unit; ungroup to edit individual contents.
 - [x] Targeted checks: six unit tests for split geometry, both profiles, both axes, rotation and distribution; four browser checks across desktop/mobile for split, preview equality, layers and locking (desktop drag). No new hardware results.
 - [ ] Print and fold a sample on each stock, checking readability and physical fold location. Check rotated editing on real touch devices.
+
+## Follow-up — one sticker with two faces
+- [x] One continuous outline by default, subtle non-printing fold and read-only tint, full stock and editable half dimensions in mm. Choose **Borders → Border placement → Each half** for separate outlines. Placement is saved with the document.
+- [x] Targeted desktop and mobile checks confirmed one 284 × 96 proof, correct frame pixels in both modes, no printed guide, and half dimensions on both models. Physical acceptance pending.

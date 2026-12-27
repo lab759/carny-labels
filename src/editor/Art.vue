@@ -5,7 +5,7 @@ defineProps(['doc', 'w', 'h', 'hide']);
 </script>
 <template>
   <svg xmlns="http://www.w3.org/2000/svg" :viewBox="`0 0 ${w} ${h}`">
-    <Border :w :h :id="doc.border" />
+    <Border :w :h :id="doc.border" :split="doc.perHalf ? undefined : doc.split" />
     <g
       v-for="(o, i) of doc.items"
       :key="i"

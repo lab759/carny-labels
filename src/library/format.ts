@@ -16,7 +16,7 @@ type Item = {
 );
 export interface Payload {
   device: 'P21' | 'PM220';
-  doc: { split?: Split; border: number; items: Item[] };
+  doc: { perHalf?: boolean; split?: Split; border: number; items: Item[] };
 }
 
 const version = 1;
@@ -80,6 +80,8 @@ export async function importLabel(file: File): Promise<Payload> {
   const border = number(doc.border);
   check(Number.isInteger(border) && border >= 0 && border < borders.length);
   check(Array.isArray(doc.items) && doc.items.length <= 500);
+  const perHalf = doc.perHalf;
+  check(perHalf === undefined || typeof perHalf === 'boolean');
   const split = doc.split;
   check(split === undefined || split === 'horizontal' || split === 'vertical');
   const items = doc.items.map(item);
@@ -105,7 +107,7 @@ export async function importLabel(file: File): Promise<Payload> {
     image.src = entry.src;
     await image.decode();
   }
-  return { device, doc: { border, items, split } };
+  return { device, doc: { border, items, split, perHalf } };
 }
 
 export function exportLabel({ device, doc }: Payload, name: string) {

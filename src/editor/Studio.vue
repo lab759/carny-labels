@@ -115,6 +115,15 @@ const turn = ref(0);
 const view = computed(() =>
   turn.value % 2 ? { width: full.value.height, height: full.value.width } : full.value,
 );
+const stock = computed(() => {
+  const { stockWidth, stockLength } = full.value;
+  return turn.value % 2
+    ? { width: stockWidth, height: stockLength }
+    : { width: stockLength, height: stockWidth };
+});
+const halfMm = computed(() =>
+  panel(stock.value.width, stock.value.height, viewSplit(doc.value.split, turn.value)),
+);
 const editableSide = computed(
   () =>
     (doc.value.split === 'horizontal'
@@ -222,8 +231,9 @@ function setPrinter(e) {
 }
 function apply(i) {
   rows.value = [];
-  const mode = doc.value.split;
+  const { split: mode, perHalf } = doc.value;
   designs.value[device.value] = i < 0 ? { border: 0, items: [] } : make(i, portrait.value);
+  if (perHalf) doc.value.perHalf = true;
   split(mode);
 }
 const round = (v) => Math.round(v * 10) / 10;
@@ -399,6 +409,20 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             <component :is="icon" />
           </button>
         </div>
+        <label v-if="tab === 2 && doc.split" class="block mb-4 text-sm font-medium"
+          >Border placement
+          <select
+            class="border-placement"
+            :value="doc.perHalf ? 'each' : 'whole'"
+            @change="
+              doc.perHalf = $event.target.value === 'each';
+              commit();
+            "
+          >
+            <option value="whole">Whole sticker</option>
+            <option value="each">Each half</option>
+          </select></label
+        >
         <div v-if="tab === 2" class="borders">
           <button
             v-for="(name, i) in borders"
@@ -420,7 +444,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               <option value="P21">{{ mobile ? 'P21' : 'Nelko P21' }}</option>
               <option value="PM220">{{ mobile ? 'PM220' : 'Nelko PM220' }}</option>
             </select></label
-          ><small class="stock">{{ portrait ? '30 × 40' : '40 × 14' }} mm</small
+          ><small class="stock">{{ stock.width }} × {{ stock.height }} mm</small
           ><select
             class="split-select"
             aria-label="Split mode"
@@ -487,8 +511,12 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               <div v-if="doc.split" class="fold" />
             </div>
             <div class="size">
-              {{ full.width }} × {{ full.height }} dots
-              <template v-if="doc.split"> · Edit {{ editableSide }} · 180° copy</template>
+              <template v-if="doc.split"
+                >One sticker · {{ stock.width }} × {{ stock.height }} mm<br />Edit
+                {{ editableSide }} · {{ halfMm.width }} × {{ halfMm.height }} mm · 180°
+                copy</template
+              >
+              <template v-else>{{ view.width }} × {{ view.height }} dots</template>
             </div>
           </div>
         </div>

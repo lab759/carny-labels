@@ -38,7 +38,7 @@ See [the implementation plan](plans/implementation.md) for milestones and outsta
 
 ## Fold-over labels and arranging
 
-Choose **Horizontal** or **Vertical** next to the printer to split the label. Edit the white half: the tinted half repeats it rotated 180° around the label center. The tint and dashed fold line never print. Turning split on resizes the layout, so check the new type size and scan any codes before running a batch.
+Choose **Horizontal** or **Vertical** next to the printer to split the label. Edit the white half: the tinted half repeats it rotated 180° around the label center. The tint and dashed fold line never print. This is one sticker. Borders → Border placement defaults to Whole sticker; choose Each half for two outlines. The caption shows the full stock and editable half in millimeters. Turning split on resizes the layout, so check the new type size and scan any codes before running a batch.
 
 **Rotate view** beside the zoom controls turns the workspace 90° without changing output orientation. New items face you. For an existing element, change its Angle to rotate it on the print itself.
 

@@ -705,6 +705,14 @@ select:focus-visible {
       0 6px 20px #1e42421a,
       0 18px 40px #214c4d0c;
   }
+  .border-placement {
+    display: block;
+    width: 100%;
+    margin-top: 5px;
+  }
+  .sheet-view:is(.horizontal, .vertical) {
+    overflow: hidden;
+  }
   .sheet-view .stage {
     box-shadow: none;
   }
@@ -719,7 +727,7 @@ select:focus-visible {
     transform: rotate(180deg);
     pointer-events: none;
     overflow: hidden;
-    background: #f4f9f8;
+    background: rgb(0 121 114 / 4%);
   }
   .fold {
     position: absolute;
@@ -729,13 +737,13 @@ select:focus-visible {
     top: 50%;
     left: 0;
     right: 0;
-    border-top: 1.5px dashed var(--teal);
+    border-top: 1px dashed #589995;
   }
   .vertical .fold {
     left: 50%;
     top: 0;
     bottom: 0;
-    border-left: 1.5px dashed var(--teal);
+    border-left: 1px dashed #589995;
   }
   .paper .size {
     width: max-content;

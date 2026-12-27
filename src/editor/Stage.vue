@@ -244,7 +244,8 @@ function end(e) {
     @pointercancel="end"
   >
     <template v-if="engine === 'Fabric'"
-      ><svg class="art" :viewBox="`0 0 ${w} ${h}`"><Border :w :h :id="doc.border" /></svg
+      ><svg class="art" :viewBox="`0 0 ${w} ${h}`">
+        <Border :w :h :id="doc.border" :split="doc.perHalf ? undefined : doc.split" /></svg
       ><canvas ref="el"
     /></template>
     <Art v-else class="art" :doc :w :h />
