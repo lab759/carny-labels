@@ -18,6 +18,7 @@ import {
   Personal,
   PersonalData,
   AllLabels,
+  Manager,
   Label,
   LabelId,
   Revision,
@@ -228,6 +229,7 @@ export default defineFacet((host) => {
         ),
     },
   );
+  thingServer(host, Manager, { implement: () => ({}) });
   serveSelections(host, [AllLabels]);
   host.serve(Store, (_, self) => {
     const labels = self.document(Labels);

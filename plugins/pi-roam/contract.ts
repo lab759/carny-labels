@@ -100,3 +100,14 @@ export const AllLabels = labelsPlugin.selection('all', {
   depth: 'everything',
   sort: [{ by: 'madeAt', dir: 'desc' }],
 });
+
+// A project has at most one index. Its labels remain ordinary, independently
+// permissioned things in their originating conversations.
+export const Manager = labelsPlugin.thing('manager', {
+  version: 1,
+  override: true,
+  appliesOnlyBelow: true,
+  make: { atLeast: editor },
+  ticks: { read: { label: messages.message('read'), gives: [], atLeast: viewer } },
+});
+export const ManagerView = labelsPlugin.view('manager');

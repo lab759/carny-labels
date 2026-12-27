@@ -3,6 +3,7 @@ export const messages = labelsPlugin.messages({
   en: {
     title: 'Carny Labels',
     label: 'Thermal label',
+    manager: 'Carny Labels manager',
     read: 'Read',
     write: 'Edit',
     invalid: 'Invalid label data',
@@ -11,6 +12,7 @@ export const messages = labelsPlugin.messages({
   de: {
     title: 'Carny Labels',
     label: 'Thermoetikett',
+    manager: 'Carny Labels-Verwaltung',
     read: 'Lesen',
     write: 'Bearbeiten',
     invalid: 'Ungültiges Etikett',

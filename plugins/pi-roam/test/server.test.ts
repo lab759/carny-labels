@@ -3,7 +3,7 @@ import { afterEach, beforeEach, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BACKGROUND_CONTEXT as context, until } from '@earendil-works/pi-roam/v1';
 import { type KindServer, kindServer, within } from '@earendil-works/pi-roam/v1/testing';
-import { Label, Personal } from '../contract.ts';
+import { Label, Personal, Manager } from '../contract.ts';
 import { labelsPlugin } from '../plugin.ts';
 import { design, serialize } from '../generated/core/index.ts';
 import server from '../server.ts';
@@ -93,4 +93,22 @@ it('copies native artwork into the library and back without linking revisions', 
     assert.equal(ref.snapshot!.value.source, copy);
     assert.equal(ref.snapshot!.value.revision, 1);
   });
+});
+
+it('allows just one manager at a place and removing it does not affect its labels', async () => {
+  const principal = await k.person('Manager owner');
+  const by = { kind: 'person' as const, person: principal.person };
+  const label = await k.thingIn(k.pi, 'Keep', { source: serialize(design()) });
+  const make = () =>
+    k.things.make(
+      { kind: Manager.name, name: 'Carny Labels', input: {}, workspace: k.pi, by },
+      context,
+    );
+  const id = await make();
+  await assert.rejects(make());
+  await k.things.remove({ thing: id, workspace: k.pi }, context);
+  await k.holding(principal, k.pi, label, async (ref) =>
+    assert.equal(ref.snapshot!.value.revision, 1),
+  );
+  await make();
 });
