@@ -3,19 +3,34 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { Canvas, FabricImage, FabricText, Rect, Ellipse } from 'fabric';
 import { iconSvg, width, height } from './labels';
 import { toLocal } from './split';
+import { usePointerSelection } from './usePointerSelection';
 import Art from './Art.vue';
 import Border from './Border.vue';
-const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection', 'turn']);
-const emit = defineEmits(['select', 'change', 'edit', 'commit', 'shift']);
+const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection', 'turn', 'multi']);
+const emit = defineEmits([
+  'select',
+  'change',
+  'edit',
+  'commit',
+  'shift',
+  'toggle',
+  'hold',
+  'marquee',
+  'pan',
+]);
 const el = ref(),
   root = ref();
 let c,
   busy = false,
   drag,
   version = 0;
+const gesture = usePointerSelection(p, root, emit, snap);
+const { bounds, marquee } = gesture;
 const images = new Map();
 const overlay = computed(
   () =>
+    p.multi ||
+    navigator.maxTouchPoints > 0 ||
     p.engine === 'SVG' ||
     p.turn !== 0 ||
     p.selection.length > 1 ||
@@ -142,7 +157,7 @@ onMounted(() => {
   });
 });
 watch(() => p.zoom, scale);
-watch(() => p.sel, syncFabricSelection);
+watch([() => p.sel, overlay], syncFabricSelection);
 watch(() => p.doc, draw, { deep: true });
 onUnmounted(() => {
   c?.dispose();
@@ -150,6 +165,16 @@ onUnmounted(() => {
 });
 // Fabric owns single-object handles. Keep multi-select in document coordinates
 // rather than converting objects to Fabric ActiveSelection-relative positions.
+function background(e) {
+  if (!e.isPrimary) {
+    gesture.reset();
+    return;
+  }
+  if (!overlay.value && c && e.target === c.upperCanvasEl && !c.findTarget(e).target) {
+    e.preventDefault();
+    gesture.begin(e, -1);
+  }
+}
 function fabricToggle(e) {
   if (
     !c ||
@@ -177,6 +202,10 @@ function start(e, i, action) {
     emit('select', i, e);
     return;
   }
+  if (action === 'move' && (p.multi || e.pointerType !== 'mouse')) {
+    gesture.begin(e, i);
+    return;
+  }
   if (p.doc.items[i].group && !p.selection.includes(i)) {
     emit('select', i);
     drag = {
@@ -200,6 +229,7 @@ function start(e, i, action) {
   e.currentTarget.setPointerCapture(e.pointerId);
 }
 function move(e) {
+  if (gesture.move(e)) return;
   if (!drag || !e.isPrimary) return;
   if (drag.group) {
     emit(
@@ -225,10 +255,11 @@ function move(e) {
   );
 }
 function end(e) {
+  gesture.end(e);
   if (!e.isPrimary) return;
+  guides.value = {};
   if (drag) {
     drag = null;
-    guides.value = {};
     emit('commit');
   }
 }
@@ -238,6 +269,8 @@ function end(e) {
     ref="root"
     class="stage"
     :style="{ width: w * zoom + 'px', height: h * zoom + 'px' }"
+    @pointerdown.capture="background"
+    @contextmenu.prevent
     @mousedown.capture="fabricToggle"
     @pointermove="move"
     @pointerup="end"
@@ -249,7 +282,7 @@ function end(e) {
       ><canvas ref="el"
     /></template>
     <Art v-else class="art" :doc :w :h />
-    <div v-if="overlay" class="hits" @pointerdown.self="emit('select', -1)">
+    <div v-if="overlay" class="hits" @pointerdown.self="gesture.begin($event, -1)">
       <div
         v-for="(o, i) of doc.items"
         :key="i"
@@ -263,15 +296,23 @@ function end(e) {
           transform: `translate(-50%,-50%) rotate(${o.angle}deg)`,
         }"
         @pointerdown.stop="start($event, i, 'move')"
-        @dblclick="emit('edit', i)"
+        @dblclick="!multi && emit('edit', i)"
       >
-        <template v-if="i === sel"
+        <b
+          v-if="selection.includes(i) && (multi || selection.length > 1)"
+          class="tick"
+          :style="{ transform: `rotate(${-o.angle - turn * 90}deg)` }"
+          >✓</b
+        >
+        <template v-if="i === sel && !multi"
           ><span v-for="k in 4" :key="k" @pointerdown.stop="start($event, i, 'scale')" /><span
             class="rot"
             @pointerdown.stop="start($event, i, 'rotate')"
         /></template>
       </div>
     </div>
+    <div v-if="bounds" class="selection-bounds" :style="gesture.style(bounds)" />
+    <div v-if="marquee" class="selection-box" :style="gesture.style(marquee)" />
     <div
       v-if="guides.x"
       class="absolute pointer-events-none inset-y-0 left-1/2 border-l border-dashed border-teal-500"

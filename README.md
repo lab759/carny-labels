@@ -43,3 +43,7 @@ Choose **Horizontal** or **Vertical** next to the printer to split the label. Ed
 **Rotate view** beside the zoom controls turns the workspace 90° without changing output orientation. New items face you. For an existing element, change its Angle to rotate it on the print itself.
 
 Use the layer grips to change stacking order, and the padlock to keep a layer out of selection. **Group** combines selected layers for positioning; **Ungroup** restores access to individual objects. Choose three or more layers to distribute equal horizontal or vertical gaps.
+
+## Touch selection
+
+Hold an object for 450 ms or tap **Select** beside the zoom controls. Tap objects to toggle them, or drag across empty label space to add everything the rectangle touches. Drag a selected object to move the selection together. The phone toolbar offers Group/Ungroup, Align, Order, Copy and Delete. Copy duplicates the selection on the label, not to the system clipboard. Done returns to regular editing with the selection intact; tapping blank space clears it. Outside Select mode, drag empty label space to pan a zoomed label. On desktop, drag a rectangle without entering Select mode, or Shift-drag to add to your selection.

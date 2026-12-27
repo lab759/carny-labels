@@ -66,3 +66,9 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 ## Follow-up — one sticker with two faces
 - [x] One continuous outline by default, subtle non-printing fold and read-only tint, full stock and editable half dimensions in mm. Choose **Borders → Border placement → Each half** for separate outlines. Placement is saved with the document.
 - [x] Targeted desktop and mobile checks confirmed one 284 × 96 proof, correct frame pixels in both modes, no printed guide, and half dimensions on both models. Physical acceptance pending.
+
+## Follow-up — touch selection
+- [x] Long-press (450 ms), movement cancellation, optional vibration, persistent Select mode, checkmarks, count, combined bounds and touch actions. Duplicate preserves group structure with new IDs.
+- [x] Rectangle selection in editable panel coordinates, including rotated split labels. Touch uses Select mode; ordinary blank-space dragging pans. Locked items and the rotated copy are excluded.
+- [x] Focused single-worker Chromium checks: desktop rectangle and both renderer drags, emulated touch long-press, toggling through zero, alignment, duplication, rotation, zoom, drag and split rectangle. Production build and editor lint passed.
+- [ ] Check hold delay, haptics, and target sizes on a physical phone.

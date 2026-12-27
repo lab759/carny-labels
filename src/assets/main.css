@@ -828,3 +828,94 @@ select:focus-visible {
     }
   }
 }
+.studio {
+  .stage {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+  }
+  .selection-bounds,
+  .selection-box,
+  .tick {
+    position: absolute;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .selection-bounds {
+    outline: 1px dashed var(--teal);
+    outline-offset: 6px;
+    opacity: 0.8;
+  }
+  .selection-box {
+    background: rgb(0 121 114 / 12%);
+    border: 1px solid var(--teal);
+  }
+  .tick {
+    top: -7px;
+    left: -7px;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    font: 700 12px/1 system-ui;
+    color: white;
+    background: var(--teal);
+    box-shadow: 0 0 0 1.5px white;
+  }
+  .multi-bar {
+    justify-content: space-between;
+    color: var(--teal);
+    background: var(--soft);
+  }
+  .multi-bar strong {
+    font-variant-numeric: tabular-nums;
+  }
+  .multi-bar button {
+    color: inherit;
+  }
+  .select-tool {
+    color: var(--teal);
+    background: var(--paper);
+  }
+  .multi-dock button:last-child {
+    color: #b83442;
+  }
+  .multi-sheet {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .multi-sheet .row > button {
+    color: var(--teal);
+  }
+  @media (max-width: 1300px) {
+    .foot small:last-child {
+      display: none;
+    }
+  }
+  @media (max-width: 960px) {
+    .foot {
+      justify-content: space-between;
+    }
+    .multi-bar {
+      min-height: 54px;
+    }
+    .select-tool {
+      padding: 0 9px;
+    }
+  }
+  @media (max-width: 420px) {
+    .foot {
+      gap: 1px;
+      padding-inline: 5px;
+    }
+    .foot button {
+      padding-inline: 7px;
+      gap: 4px;
+    }
+    .foot .select-tool {
+      font-size: 12px;
+    }
+    .zoomer button:first-child {
+      margin: 0;
+    }
+  }
+}

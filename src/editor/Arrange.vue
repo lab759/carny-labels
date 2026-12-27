@@ -17,7 +17,7 @@ import {
 import { align, layerOrder, rotatedBox, distribute, units, enclosingBox } from './arrange';
 import { toLocal } from './split';
 import { width, height } from './labels';
-const props = defineProps(['items', 'selection', 'w', 'h', 'turn']);
+const props = defineProps(['items', 'selection', 'w', 'h', 'turn', 'mode']);
 const emit = defineEmits(['align', 'order']);
 const target = ref('selection');
 const axes = [
@@ -86,50 +86,57 @@ function arrange(screenAxis, edge) {
 </script>
 <template>
   <section class="arrange">
-    <div class="row">
-      <strong>Align</strong
-      ><select v-if="selected.length > 1" v-model="target" aria-label="Align to">
-        <option value="selection">Selection</option>
-        <option value="label">Group to label</option></select
-      ><small v-else>To label</small>
-    </div>
-    <div class="align-grid">
-      <div v-for="[axis, controls] in axes" :key="axis">
+    <template v-if="mode !== 'order'"
+      ><div class="row">
+        <strong>Align</strong
+        ><select v-if="selected.length > 1" v-model="target" aria-label="Align to">
+          <option value="selection">Selection</option>
+          <option value="label">Group to label</option></select
+        ><small v-else>To label</small>
+      </div>
+      <div class="align-grid">
+        <div v-for="[axis, controls] in axes" :key="axis">
+          <button
+            v-for="([icon, title], i) of controls"
+            :key="title"
+            :title
+            :aria-label="title"
+            @click="arrange(axis, i - 1)"
+          >
+            <component :is="icon" />
+          </button>
+        </div>
+      </div>
+      <div v-if="selected.length >= 3" class="row">
+        <strong>Distribute</strong>
+        <div>
+          <button title="Distribute horizontally" @click="arrange('x', null)">
+            <AlignHorizontalSpaceBetween /></button
+          ><button title="Distribute vertically" @click="arrange('y', null)">
+            <AlignVerticalSpaceBetween />
+          </button>
+        </div>
+      </div> </template
+    ><template v-if="mode !== 'align'"
+      ><strong>Layer order</strong>
+      <div class="order-grid">
         <button
-          v-for="([icon, title], i) of controls"
+          v-for="{ icon, title, order, disabled } of orders"
           :key="title"
           :title
           :aria-label="title"
-          @click="arrange(axis, i - 1)"
+          :disabled
+          @click="emit('order', order)"
         >
-          <component :is="icon" />
+          <component :is="icon" />{{
+            title === 'Bring to front'
+              ? 'Front'
+              : title === 'Send to back'
+                ? 'Back'
+                : title.slice(5)
+          }}
         </button>
       </div>
-    </div>
-    <div v-if="selected.length >= 3" class="row">
-      <strong>Distribute</strong>
-      <div>
-        <button title="Distribute horizontally" @click="arrange('x', null)">
-          <AlignHorizontalSpaceBetween /></button
-        ><button title="Distribute vertically" @click="arrange('y', null)">
-          <AlignVerticalSpaceBetween />
-        </button>
-      </div>
-    </div>
-    <strong>Layer order</strong>
-    <div class="order-grid">
-      <button
-        v-for="{ icon, title, order, disabled } of orders"
-        :key="title"
-        :title
-        :aria-label="title"
-        :disabled
-        @click="emit('order', order)"
-      >
-        <component :is="icon" />{{
-          title === 'Bring to front' ? 'Front' : title === 'Send to back' ? 'Back' : title.slice(5)
-        }}
-      </button>
-    </div>
+    </template>
   </section>
 </template>

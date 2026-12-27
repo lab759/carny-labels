@@ -100,6 +100,7 @@ for (const engine of ['Fabric', 'SVG']) {
       page.locator(engine === 'Fabric' ? '.stage .upper-canvas' : '.stage .selected'),
     ).toBeVisible();
     await dragRight(page, !!isMobile);
+    await expect(page.locator('.multi-bar')).toHaveCount(0);
     await selectLayer(page, 'Drag me');
     const center = page.getByRole('spinbutton', { name: 'Center X' });
     // One eighth of the 284-dot label is 35.5 dots, independent of display zoom.
@@ -341,4 +342,65 @@ test('one sticker: whole outline or individual half borders', async ({ page, isM
   await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
   await page.getByLabel('Split mode').selectOption('horizontal');
   await expect(page.locator('.size')).toContainText('30 × 20 mm');
+});
+
+test('mobile long press, tap toggles, action sheet and duplicate', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Touch only');
+  const cdp = await page.context().newCDPSession(page);
+  const hits = page.locator('.hit');
+  const coffee = (await hits.first().boundingBox())!;
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: coffee.x + coffee.width / 2, y: coffee.y + coffee.height / 2 }],
+  });
+  const bar = page.locator('.multi-bar');
+  await expect(bar).toContainText('1 selected');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await hits.first().tap();
+  await expect(bar).toContainText('0 selected');
+  await hits.nth(1).tap();
+  await hits.first().tap();
+  await expect(bar).toContainText('2 selected');
+  await expect(page.locator('.selection-bounds')).toBeVisible();
+  await button(page, 'Align').tap();
+  await button(page, 'Align top').tap();
+  await page.locator('.multi-sheet').getByText('Done').tap();
+  await button(page, 'Copy').tap();
+  await expect(hits).toHaveCount(5);
+  await expect(bar).toContainText('2 selected');
+  await button(page, 'Rotate view').tap();
+  await button(page, 'Zoom in').tap();
+  await expect(page.locator('.hit.selected')).toHaveCount(2);
+  await button(page, 'Delete').tap();
+  await expect(hits).toHaveCount(3);
+});
+
+test('rectangle selection works on rotated split label', async ({ page, isMobile }) => {
+  await page.getByLabel('Split mode').selectOption('vertical');
+  await button(page, 'Rotate view').click();
+  if (isMobile) await button(page, 'Select').tap();
+  const box = (await page.locator('.stage').boundingBox())!;
+  const start = { x: box.x + 2, y: box.y + 2 },
+    finish = { x: box.x + box.width - 2, y: box.y + box.height - 2 };
+  if (isMobile) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finish] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(finish.x, finish.y, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(page.locator('.hit.selected')).toHaveCount(3);
+  if (isMobile) {
+    const copy = (await page.locator('.linked').boundingBox())!;
+    await page.touchscreen.tap(copy.x + copy.width / 2, copy.y + copy.height / 2);
+    await expect(page.locator('.hit.selected')).toHaveCount(3);
+    await button(page, 'Done').tap();
+    await expect(page.locator('.multi-bar')).toHaveCount(0);
+  }
 });

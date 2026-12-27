@@ -2,6 +2,9 @@
 import { defineAsyncComponent, computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useElementSize, useMediaQuery } from '@vueuse/core';
 import {
+  ListChecks,
+  AlignStartHorizontal,
+  Layers,
   Undo2,
   Redo2,
   Eye,
@@ -105,6 +108,7 @@ const library = ['Templates', 'Icons', 'Borders'],
   mobile = useMediaQuery('(max-width: 700px)');
 const designs = ref({ P21: make(0, false), PM220: make(1, true) }),
   doc = computed(() => designs.value[device.value]),
+  multi = ref(false),
   selection = ref([]),
   sel = computed(() => (selection.value.length === 1 ? selection.value[0] : -1)),
   obj = computed(() => doc.value.items[sel.value]),
@@ -177,6 +181,33 @@ const members = (i) => groups.value.find((group) => group.includes(i)) ?? [];
 const selectedGroups = computed(() =>
   groups.value.filter((group) => selection.value.includes(group[0])),
 );
+function hold(i) {
+  multi.value = true;
+  if (!selection.value.includes(i)) toggle(i);
+}
+function marquee(hits, additive) {
+  const picked = new Set(hits);
+  const indices = groups.value.filter((group) => group.some((i) => picked.has(i))).flat();
+  selection.value = additive ? [...new Set([...selection.value, ...indices])] : indices;
+}
+function duplicate() {
+  const items = doc.value.items;
+  let nextId = Math.max(0, ...items.map((o) => o.group ?? 0));
+  const remap = new Map();
+  const copies = [...selection.value]
+    .sort((a, b) => a - b)
+    .map((i) => {
+      const copy = { ...items[i] };
+      if (copy.group) {
+        if (!remap.has(copy.group)) remap.set(copy.group, ++nextId);
+        copy.group = remap.get(copy.group);
+      }
+      return copy;
+    });
+  selection.value = copies.map((o) => items.push(o) - 1);
+  shift(selection.value, 8, 8);
+  commit();
+}
 function toggle(i) {
   if (doc.value.items[i]?.locked) return;
   const unit = members(i);
@@ -194,7 +225,10 @@ function pick(i, event) {
     return;
   }
   selection.value = members(i);
-  if (i < 0) sheet.value = '';
+  if (i < 0) {
+    sheet.value = '';
+    multi.value = false;
+  }
 }
 function lock(indices) {
   const locked = !doc.value.items[indices[0]].locked;
@@ -250,6 +284,7 @@ function update(patch) {
   commit();
 }
 function add(o) {
+  multi.value = false;
   pick(
     doc.value.items.push({
       x: w.value / 2,
@@ -438,7 +473,18 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         </div>
       </aside>
       <section class="desk">
-        <div class="bar">
+        <div v-if="multi" class="bar multi-bar">
+          <button
+            @click="
+              multi = false;
+              sheet = '';
+            "
+          >
+            <Check />Done</button
+          ><strong aria-live="polite">{{ selection.length }} selected</strong
+          ><button @click="selectAll">Select all</button>
+        </div>
+        <div v-else class="bar">
           <label
             ><select aria-label="Printer" :value="device" @change="setPrinter">
               <option value="P21">{{ mobile ? 'P21' : 'Nelko P21' }}</option>
@@ -494,6 +540,11 @@ onUnmounted(() => window.removeEventListener('keydown', key));
                 :engine
                 :sel
                 :selection
+                :multi
+                @toggle="toggle"
+                @hold="hold"
+                @marquee="marquee"
+                @pan="(x, y) => area.scrollBy(x, y)"
                 @shift="shift"
                 @select="pick"
                 @edit="edit"
@@ -521,6 +572,15 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           </div>
         </div>
         <div class="foot">
+          <button
+            title="Multi-select"
+            class="select-tool"
+            :aria-pressed="multi"
+            :class="{ chosen: multi }"
+            @click="multi = !multi"
+          >
+            <ListChecks />Select
+          </button>
           <small v-show="!compact">{{ saved }}</small>
           <div class="zoomer">
             <button title="Rotate view" aria-label="Rotate view" @click="rotateView">
@@ -536,7 +596,20 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             {{ doc.items.length }} elements</small
           >
         </div>
-        <div v-if="compact" class="dock">
+        <div v-if="compact && multi" class="dock multi-dock">
+          <button :disabled="selection.length < 2" @click="groupSelection">
+            <component
+              :is="selectedGroups.length === 1 && selection.length > 1 ? Ungroup : Group"
+            />{{ selectedGroups.length === 1 && selection.length > 1 ? 'Ungroup' : 'Group' }}
+          </button>
+          <button :disabled="!selection.length" @click="sheet = 'align'">
+            <AlignStartHorizontal />Align
+          </button>
+          <button :disabled="!selection.length" @click="sheet = 'order'"><Layers />Order</button>
+          <button :disabled="!selection.length" @click="duplicate"><Copy />Copy</button>
+          <button :disabled="!selection.length" @click="remove"><Trash2 />Delete</button>
+        </div>
+        <div v-else-if="compact" class="dock">
           <button
             v-for="(name, i) of library"
             @click="
@@ -551,6 +624,22 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           </button>
         </div>
       </section>
+      <aside v-if="compact && ['align', 'order'].includes(sheet)" class="multi-sheet">
+        <div class="row">
+          <h2>{{ selection.length }} selected</h2>
+          <button @click="sheet = ''">Done</button>
+        </div>
+        <Arrange
+          :mode="sheet"
+          :items="doc.items"
+          :turn
+          :selection
+          :w
+          :h
+          @order="reorder"
+          @align="arrange"
+        />
+      </aside>
       <aside v-show="!compact || sheet === 'properties'" class="props">
         <div class="row">
           <h2>Properties</h2>
@@ -614,6 +703,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               selectedGroups.length === 1 ? 'Ungroup' : 'Group'
             }}
             ({{ selection.length }})</button
+          ><button title="Duplicate selection" @click="duplicate"><Copy /></button
           ><button title="Delete selection" @click="remove"><Trash2 /></button>
         </div>
         <div class="hint" v-else>
