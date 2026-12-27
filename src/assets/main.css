@@ -531,7 +531,7 @@ select:focus-visible {
     .actions button {
       padding-inline: 7px;
     }
-    .actions button:not(.primary) svg {
+    .actions > button:not(.primary, .printer-launch) svg {
       display: none;
     }
     .bar {
@@ -683,7 +683,7 @@ select:focus-visible {
     overflow: hidden;
   }
   .sheet-view .stage {
-    background:transparent;
+    background: transparent;
     box-shadow: none;
   }
   .sheet-view:is(.horizontal, .vertical) .stage {

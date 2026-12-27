@@ -213,6 +213,9 @@ async function run(action: () => Promise<void>) {
 }
 
 .printer-launch {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
   position: relative;
   padding-inline: 6px !important;
   span:first-of-type {

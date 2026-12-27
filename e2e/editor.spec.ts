@@ -498,6 +498,7 @@ test('millimeter rulers follow stock, fold, zoom and view without printing', asy
 });
 
 test('stock colour changes the editor but never the printer proof', async ({ page }) => {
+  await expect(page.locator('.printer-launch svg')).toBeVisible();
   const before = await (await preview(page)).getAttribute('src');
   await button(page, 'Close').click();
   await button(page, 'Printer settings').click();

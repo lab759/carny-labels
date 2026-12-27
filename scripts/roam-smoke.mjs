@@ -117,6 +117,10 @@ try {
   await station.close();
   // Reproduce Coding's .areaView: a column with a minimum but no fixed height.
   await page.setViewportSize({ width: 710, height: 1290 });
+  await expect(page.locator('.printer-launch svg')).toBeVisible();
+  await click(page, 'Printer settings');
+  await expect(page.getByLabel('Stock preview')).toBeVisible();
+  await click(page, 'Close settings');
   const editor = page.locator('[data-carny-editor]');
   await editor.evaluate((el) => {
     const wrapper = document.createElement('div');
@@ -141,6 +145,7 @@ try {
     'false',
   );
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.printer-launch svg')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Millimeter rulers' })).toHaveAttribute(
     'aria-pressed',
     'true',
