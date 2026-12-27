@@ -76,3 +76,6 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 
 ## Follow-up — focused mobile drawers
 - [x] Object-specific Edit title and properties only. Align handles positioning and distribution, Order combines stacking and the layer list, and Layers handles selection, grouping and locking. Desktop keeps the combined sidebar. Five targeted mobile browser checks passed with one worker.
+
+## Icon library
+- [x] Categorized 48 icons: Medicine (12), Danger (12), Everyday (24). Existing saved icon identifiers retained. Focused Chromium checks passed at desktop and mobile widths. Icons are illustrative, not certified safety pictograms.

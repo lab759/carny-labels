@@ -32,7 +32,7 @@ import {
   Circle,
 } from '@lucide/vue';
 import logo from '../assets/carnylabels.png';
-import { templates, make, icons, borders, shapes } from './labels';
+import { templates, make, iconGroups, borders, shapes } from './labels';
 import Art from './Art.vue';
 import LayerList from './Layers.vue';
 import { panel, resizePanel, toLocal, viewSplit } from './split';
@@ -449,14 +449,19 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             @click="add({ shape, aspect, size: 44 })"
           >
             <component :is="shapeIcons[shape]" /></button
-          ><button title="Insert image or code" @click="openPanel('insert')"><ImagePlus /></button
-          ><button
-            v-for="(icon, name) of icons"
-            :title="name"
-            @click="add({ icon: name, size: 36 })"
-          >
-            <component :is="icon" />
-          </button>
+          ><button title="Insert image or code" @click="openPanel('insert')"><ImagePlus /></button>
+          <template v-for="(group, category) in iconGroups" :key="category">
+            <h4 class="col-span-full mt-2 text-sm font-semibold">{{ category }}</h4>
+            <button
+              v-for="(icon, name) in group"
+              :key="name"
+              :title="name"
+              :aria-label="name"
+              @click="add({ icon: name, size: 36 })"
+            >
+              <component :is="icon" />
+            </button>
+          </template>
         </div>
         <label v-if="tab === 2 && doc.split" class="block mb-4 text-sm font-medium"
           >Border placement

@@ -463,3 +463,16 @@ test('single tap shows contextual actions without enabling multi-select', async 
   await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
   await expect(button(page, 'Templates')).toBeVisible();
 });
+
+test('medicine and danger icons are available in both renderers', async ({ page, isMobile }) => {
+  for (const name of ['Pill bottle', 'Biohazard']) {
+    await button(page, 'Icons').click();
+    await page.locator('.icons').getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('.layers')).toContainText(name);
+    if (isMobile) await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
+  }
+  await expect(page.locator('.stage svg.lucide-biohazard')).toBeVisible();
+  await button(page, 'Fabric').click();
+  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
+  await preview(page);
+});
