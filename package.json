@@ -16,7 +16,8 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint": "oxlint --type-aware src/",
-    "format": "prettier --write --experimental-cli src/"
+    "format": "prettier --write --experimental-cli src/",
+    "plugin": "node scripts/plugin.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",
