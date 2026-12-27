@@ -17,7 +17,8 @@
     "type-check": "vue-tsc --build",
     "lint": "oxlint --type-aware src/",
     "format": "prettier --write --experimental-cli src/",
-    "plugin": "node scripts/plugin.mjs"
+    "plugin": "node scripts/plugin.mjs",
+    "test:roam": "node scripts/roam-smoke.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",

@@ -125,6 +125,7 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
       <a style={card} href={links.href({ kind: 'thing', workspace, thing: id })}>
         <Preview png={s?.proof ?? ''} />
         <strong>{name}</strong>
+        {s?.queued && <strong>Queued for print review · r{s.revision}</strong>}
         <small>
           {p?.device} · {p?.rows?.length || 1} label(s)
         </small>
@@ -135,7 +136,7 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
           disabled={action.pending}
           onClick={reuse}
         >
-          Reuse design without data
+          Reuse without batch rows
         </button>
       )}
       <div role="alert">{action.error}</div>

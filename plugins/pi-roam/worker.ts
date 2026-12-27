@@ -125,6 +125,21 @@ export default defineFacet((_, self) => {
         },
       }),
       defineTool({
+        name: 'queue',
+        description:
+          'Mark this exact revision for review at another logged-in print station, or clear that flag. Only when requested. A person must open Preview & print and confirm; edits clear the flag. Never prints.',
+        parameters: obj({ label: LabelId, revision: Revision, queued: bool() }),
+        structuredOutputSchema: obj({}),
+        execute: async ({ label, revision, queued }, _, context) => {
+          await chord(
+            async (ctx) =>
+              (await getThingWith(Label, label, 'write', ctx)).queue({ revision, queued }, ctx),
+            context,
+          );
+          return answered({});
+        },
+      }),
+      defineTool({
         name: 'preflight',
         description: `Check stock, layout and batch count. Show with ${open}; a person must select Preview & print. No serial access.`,
         parameters: obj({ label: LabelId }),
@@ -134,13 +149,15 @@ export default defineFacet((_, self) => {
           count: int(),
           warnings: arr(str()),
           proofAvailable: bool(),
+          queued: bool(),
         }),
         replay: 'safe',
         execute: async ({ label }, _, context) =>
           answered(
             await chord(async (ctx) => {
-              const { revision, source, proof } = (await getThingWith(Label, label, 'read', ctx))
-                .snapshot.value;
+              const { revision, source, proof, queued } = (
+                await getThingWith(Label, label, 'read', ctx)
+              ).snapshot.value;
               const p = parseLabel(JSON.parse(source));
               return {
                 revision,
@@ -148,6 +165,7 @@ export default defineFacet((_, self) => {
                 count: p.rows?.length || 1,
                 warnings: warnings(p),
                 proofAvailable: !!proof,
+                queued: !!queued,
               };
             }, context),
           ),

@@ -13,6 +13,7 @@ it('chat makes, edits, reads and preflights a batch and creates a QR', async (t)
     const code = `const {label,revision}=await tools.carny__labels__label__make({name:'Boxes',template:'Numbered boxes',csv:'id\\n01\\n02'});
  await tools.carny__labels__label__edit({label,revision,changes:[{target:'subtitle',text:'Storage'}]});
  const read=await tools.carny__labels__label__read({label});
+ await tools.carny__labels__label__queue({label,revision:read.revision,queued:true});
  const qr=await tools.carny__labels__label__code({name:'QR',format:'QR',value:'Storage'});
  return {qr:qr.revision,subtitle:JSON.parse(read.design).doc.items[2].text,...await tools.carny__labels__label__preflight({label})};`;
     chat.respond([
@@ -23,6 +24,7 @@ it('chat makes, edits, reads and preflights a batch and creates a QR', async (t)
     const result = chat.results()[0]!.text;
     assert.match(result, /Storage/);
     const parsed = JSON.parse(result.slice(result.indexOf('{')));
+    assert.equal(parsed.queued, true);
     assert.deepEqual([parsed.count, parsed.revision, parsed.qr], [2, 2, 1]);
   } finally {
     await chat.close(ctx);

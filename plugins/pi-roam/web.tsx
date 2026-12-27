@@ -120,6 +120,19 @@ function Editor({ held }: Props) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 320 }}>
       <div role="status" style={{ fontSize: 12, padding: '4px 10px' }}>
         Carny Labels · r{snapshot.revision} · {state.message}{' '}
+        {!state.failed && state.message === 'Saved' && (
+          <button
+            style={{ cursor: 'pointer', textDecoration: 'underline', marginLeft: 8 }}
+            onClick={async () => {
+              const result = await overlap((ctx) =>
+                write.queue({ revision: snapshot.revision, queued: !snapshot.queued }, ctx),
+              );
+              if (result.kind === 'failed') status({ message: result.error, failed: true });
+            }}
+          >
+            {snapshot.queued ? 'Queued for review · clear' : 'Queue for print review'}
+          </button>
+        )}
         {state.failed && (
           <button onClick={() => reload((v) => v + 1)}>Discard local edits & reload</button>
         )}

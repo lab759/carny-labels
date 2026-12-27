@@ -1,7 +1,6 @@
-import { AllLabels } from './contract.ts';
-import { defineFacet, invalid, keyed, method, obj, str } from '@earendil-works/pi-roam/v1';
+import { defineFacet, bool, invalid, keyed, method, obj, str } from '@earendil-works/pi-roam/v1';
 import { thingServer, serveSelections } from '@earendil-works/pi-roam/v1/server';
-import { Label, LabelId, Revision, Snapshot, Source, messages } from './contract.ts';
+import { AllLabels, Label, LabelId, Revision, Snapshot, Source, messages } from './contract.ts';
 import { labelsPlugin } from './plugin.ts';
 import { parseLabel, serialize, profiles } from './generated/core/index.ts';
 
@@ -11,6 +10,7 @@ const Store = labelsPlugin.local('store', {
   members: {
     labels: keyed(Snapshot),
     save: method(obj({ id: LabelId, source: Source, revision: Revision }), Revision),
+    queue: method(obj({ id: LabelId, revision: Revision, queued: bool() })),
     proof: method(obj({ id: LabelId, revision: Revision, png: str({ max: 160000 }) })),
     clear: method(obj({ id: LabelId })),
   },
@@ -54,11 +54,22 @@ export default defineFacet((host) => {
             checkRevision(draft.revision, revision);
             draft.source = normalized;
             draft.proof = '';
+            draft.queued = false;
             return ++draft.revision;
           },
           ctx,
         );
       },
+      queue: ({ id, revision, queued }, ctx) =>
+        labels.change(
+          id,
+          (draft) => {
+            checkRevision(draft.revision, revision);
+            draft.queued = queued;
+            return null;
+          },
+          ctx,
+        ),
       proof: ({ id, revision, png }, ctx) =>
         labels.change(
           id,
@@ -92,6 +103,7 @@ export default defineFacet((host) => {
       return {
         snapshot: () => store.labels.at(thing),
         save: (args, ctx) => store.save({ ...args, id: thing }, ctx),
+        queue: (args, ctx) => store.queue({ ...args, id: thing }, ctx),
         proof: (args, ctx) => store.proof({ ...args, id: thing }, ctx),
       };
     },
