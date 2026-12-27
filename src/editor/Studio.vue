@@ -44,6 +44,7 @@ import Stage from './Stage.vue';
 import Border from './Border.vue';
 import { profiles } from '../printing/pipeline';
 import PrintPanel from '../printing/PrintPanel.vue';
+import PrinterMenu from '../printing/PrinterMenu.vue';
 const InsertPanel = defineAsyncComponent(() => import('../assets-editor/InsertPanel.vue'));
 import BatchPanel from '../batch/BatchPanel.vue';
 import LibraryPanel from '../library/LibraryPanel.vue';
@@ -475,6 +476,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         </button>
       </div>
       <div class="actions">
+        <PrinterMenu />
         <button v-if="!mobile" @click="openPanel('library')">
           <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
         ><button v-if="!mobile" @click="openPanel('batch')">

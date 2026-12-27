@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { ChevronLeft, ChevronRight, Download, Printer, X } from '@lucide/vue';
-import { useWebSerial } from '../composables/useWebSerial';
-import { parseConfig, parsePrinterStatus } from '../core/PrinterStatus';
-import { configQuery, decodeJob, encodeJob, profiles, statusQuery, type Device } from './pipeline';
-import { sendBatch, MAX_LABELS } from './batch';
+import { usePrinter } from './manager';
+import { decodeJob, encodeJob, profiles, type Device } from './pipeline';
+import { MAX_LABELS } from './batch';
 
 const props = defineProps<{
   device: Device;
@@ -43,59 +42,10 @@ const png = computed(() => {
   canvas.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
   return canvas.toDataURL();
 });
-const status = ref<ReturnType<typeof parsePrinterStatus>>(null);
-const config = ref<ReturnType<typeof parseConfig>>(null);
-let receive: ((data: Uint8Array | null) => void) | undefined;
-const { open, close, write, connected, isSupported } = useWebSerial((data) => receive?.(data));
+const printer = usePrinter();
+const { connected, working, isSupported, close, status, config } = printer;
 let controller: AbortController | undefined;
-watch(connected, (value) => {
-  if (!value) {
-    status.value = null;
-    config.value = null;
-    receive?.(null);
-  }
-});
-onUnmounted(() => {
-  controller?.abort();
-  receive?.(null);
-});
-
-// A Web Serial read may be only a fragment of a status/config response.
-function cancelResponse() {
-  receive?.(null);
-}
-async function query(command: Uint8Array, size: number) {
-  if (receive) throw new Error('Already waiting for a response');
-  const data = new Uint8Array(size);
-  let offset = 0;
-  const response = new Promise<Uint8Array>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      receive = undefined;
-      void close().catch(() => {});
-      reject(new Error('Printer did not respond. Check the connection and reconnect.'));
-    }, 4000);
-    receive = (chunk) => {
-      if (chunk) {
-        if (!offset && chunk.length <= 2 && chunk.every((n) => n === 10 || n === 13)) return;
-        const part = chunk.subarray(0, size - offset);
-        data.set(part, offset);
-        offset += part.length;
-        if (offset < size) return;
-      }
-      clearTimeout(timeout);
-      receive = undefined;
-      if (chunk) resolve(data);
-      else reject(new Error('Printer disconnected'));
-    };
-  });
-  try {
-    await Promise.all([write(command), response]);
-    if (command === statusQuery) status.value = parsePrinterStatus(data);
-    return data;
-  } finally {
-    cancelResponse();
-  }
-}
+onUnmounted(() => controller?.abort());
 async function run(action: () => Promise<unknown>) {
   if (busy.value) return;
   busy.value = true;
@@ -129,10 +79,6 @@ onMounted(() => {
 function dismiss() {
   if (!sending.value) emit('close');
 }
-async function readConfig() {
-  config.value = parseConfig(await query(configQuery, 17));
-  if (!config.value) throw new Error('Unrecognized device configuration');
-}
 async function send() {
   if (!valid.value || !connected.value || !total.value) return;
   controller = new AbortController();
@@ -141,7 +87,7 @@ async function send() {
   try {
     const jobs = originals.value.map((image) => encodeJob(props.device, image, options()));
     notice.value = 'Checking printer…';
-    await sendBatch({ query, write }, jobs, copies.value, controller.signal, (count) => {
+    await printer.print(jobs, copies.value, controller.signal, (count) => {
       sent = count;
       notice.value = `Sent ${count} of ${total.value}`;
     });
@@ -216,11 +162,10 @@ async function send() {
         <div v-if="isSupported" class="row">
           <strong>{{ connected ? 'Connected' : 'Not connected' }}</strong>
           <template v-if="connected"
-            ><button :disabled="busy" @click="run(() => query(statusQuery, 15))">Status</button
-            ><button :disabled="busy" @click="run(readConfig)">Config</button
-            ><button :disabled="busy" @click="run(close)">Disconnect</button></template
+            ><button :disabled="busy || working" @click="run(printer.refresh)">Refresh</button
+            ><button :disabled="busy || working" @click="run(close)">Disconnect</button></template
           >
-          <button v-else :disabled="busy" class="primary" @click="run(() => open())">
+          <button v-else :disabled="busy" class="primary" @click="run(() => printer.connect())">
             Connect printer
           </button>
         </div>
@@ -243,7 +188,7 @@ async function send() {
         <button
           v-else
           class="primary"
-          :disabled="busy || !connected || !valid || !total"
+          :disabled="busy || working || !connected || !valid || !total"
           @click="run(send)"
         >
           <Printer :size="17" />Print {{ valid && total ? total : '' }}
