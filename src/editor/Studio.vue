@@ -49,7 +49,10 @@ import BatchPanel from '../batch/BatchPanel.vue';
 import LibraryPanel from '../library/LibraryPanel.vue';
 import { loadDraft, saveDraft } from '../library/storage';
 import { renderJobs } from './raster';
-import { identify } from '../../packages/core/document';
+import { identify, serialize, parseLabel } from '../../packages/core/document';
+const props = defineProps(['host']);
+const host = props.host;
+const studioRoot = ref();
 const modal = ref(''),
   rows = ref([]),
   saved = ref(''),
@@ -74,7 +77,28 @@ function restore(label) {
   modal.value = '';
   commit();
 }
+function applyRemote(source) {
+  const p = parseLabel(JSON.parse(source));
+  const selected = new Set(selection.value.map((i) => doc.value.items[i]?.id));
+  device.value = p.device;
+  designs.value[p.device] = p.doc;
+  rows.value = p.rows ?? [];
+  selection.value = p.doc.items.flatMap((o, i) => (selected.has(o.id) ? [i] : []));
+  stack.value = [snapshot()];
+  cursor.value = 0;
+  modal.value = '';
+  sheet.value = '';
+}
+defineExpose({ applyRemote, dirty: () => snapshot() !== stack.value[cursor.value] });
 async function persist() {
+  if (host) {
+    try {
+      host.save(serialize({ ...payload.value, rows: rows.value }));
+    } catch (e) {
+      host.fail(e.message);
+    }
+    return;
+  }
   try {
     await saveDraft({ ...payload.value, designs: designs.value });
     saved.value = 'Saved locally';
@@ -84,6 +108,10 @@ async function persist() {
 }
 onMounted(async () => {
   try {
+    if (host) {
+      applyRemote(host.source);
+      return;
+    }
     const draft = await loadDraft();
     if (!draft || cursor.value) return;
     device.value = draft.device;
@@ -107,8 +135,11 @@ const library = ['Templates', 'Icons', 'Borders'],
   tabs = [LayoutTemplate, Smile, Frame],
   tab = ref(0),
   sheet = ref(''),
-  compact = useMediaQuery('(max-width: 960px)'),
-  mobile = useMediaQuery('(max-width: 700px)');
+  hostSize = useElementSize(studioRoot),
+  compact = host
+    ? computed(() => hostSize.width.value <= 960)
+    : useMediaQuery('(max-width: 960px)'),
+  mobile = host ? computed(() => hostSize.width.value <= 700) : useMediaQuery('(max-width: 700px)');
 const designs = ref({ P21: make(0, false), PM220: make(1, true) }),
   doc = computed(() => designs.value[device.value]),
   multi = ref(false),
@@ -169,7 +200,7 @@ const zoom = computed(
       ),
     ) * mag.value,
 );
-const snapshot = () => JSON.stringify([device.value, designs.value]);
+const snapshot = () => JSON.stringify([device.value, designs.value, host ? rows.value : []]);
 const stack = ref([snapshot()]),
   cursor = ref(0);
 function commit() {
@@ -189,11 +220,11 @@ function commit() {
 function step(d) {
   if (!stack.value[cursor.value + d]) return;
   cursor.value += d;
-  const [printer, docs] = JSON.parse(stack.value[cursor.value]);
+  const [printer, docs, batchRows] = JSON.parse(stack.value[cursor.value]);
   device.value = printer;
   designs.value = docs;
   pick(-1);
-  rows.value = [];
+  rows.value = batchRows;
   persist();
 }
 const groups = computed(() => units(doc.value.items));
@@ -313,6 +344,8 @@ function add(o) {
       y: h.value / 2,
       angle: (360 - turn.value * 90) % 360,
       ...o,
+      id: undefined,
+      role: undefined,
     }) - 1,
   );
   sheet.value = '';
@@ -393,11 +426,18 @@ function key(e) {
     }
   }
 }
-onMounted(() => window.addEventListener('keydown', key));
+onMounted(() => {
+  if (!host) window.addEventListener('keydown', key);
+});
 onUnmounted(() => window.removeEventListener('keydown', key));
 </script>
 <template>
-  <div class="studio">
+  <div
+    ref="studioRoot"
+    class="studio"
+    :tabindex="host ? -1 : undefined"
+    @keydown="host && key($event)"
+  >
     <header>
       <img :src="logo" alt="Carny Labels" />
       <div class="sep" />
@@ -419,7 +459,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         </button>
       </div>
       <div class="actions">
-        <button v-if="!mobile" @click="openPanel('library')"><FolderOpen />My labels</button
+        <button v-if="!mobile" @click="openPanel('library')">
+          <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
         ><button v-if="!mobile" @click="openPanel('batch')">
           <Table2 />Batch {{ rows.length || '' }}</button
         ><button class="primary" @click="openPanel('print')">
@@ -435,7 +476,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           <button v-if="compact" @click="sheet = ''" title="Close"><X /></button>
         </div>
         <div v-if="mobile" class="row">
-          <button @click="openPanel('library')"><FolderOpen />My labels</button
+          <button @click="openPanel('library')">
+            <FolderOpen />{{ host ? 'Local copies' : 'My labels' }}</button
           ><button @click="openPanel('batch')"><Table2 />Batch {{ rows.length || '' }}</button>
         </div>
         <nav>
@@ -798,6 +840,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
     :rows
     @apply="
       rows = $event;
+      if (host) commit();
       modal = '';
     "
     @close="modal = ''"

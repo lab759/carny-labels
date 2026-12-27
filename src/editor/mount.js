@@ -1,0 +1,79 @@
+import { createApp } from 'vue';
+import Studio from './Studio.vue';
+import { parseLabel } from '../../packages/core/document';
+import { renderJobs } from './raster';
+import { encodeJob, decodeJob } from '../printing/pipeline';
+import '../assets/main.css';
+
+// A proof comes from the same printer bytes as Preview & print. Never connects to hardware.
+export async function proof(source) {
+  const { device, doc, rows } = parseLabel(JSON.parse(source));
+  const [canvas] = await renderJobs(doc, device, rows?.slice(0, 1) ?? []);
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  const job = encodeJob(device, ctx.getImageData(0, 0, width, height), {
+    density: 10,
+    dither: false,
+    threshold: 200,
+    split: doc.split,
+  });
+  ctx.putImageData(new ImageData(decodeJob(job).data, width, height), 0, 0);
+  return canvas.toDataURL().split(',')[1];
+}
+
+// One writer in flight. Coalesce newer local commits; never rebase them onto a remote edit.
+export function mountStudio(container, initial, adapter, css) {
+  const root = container.shadowRoot ?? container.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = css;
+  const mount = document.createElement('div');
+  root.replaceChildren(style, mount);
+  let revision = initial.revision,
+    latest = initial,
+    pending,
+    sending = false,
+    blocked = false,
+    disposed = false;
+  function fail(message) {
+    blocked = true;
+    adapter.status(message, true);
+  }
+  function receive(remote) {
+    latest = remote;
+    if (sending || blocked || remote.revision <= revision) return;
+    if (vm.dirty())
+      return fail('Remote change during editing. Export local changes before reloading.');
+    revision = remote.revision;
+    vm.applyRemote(remote.source);
+    adapter.status('Saved');
+  }
+  async function save(source) {
+    pending = source;
+    if (sending || blocked) return;
+    sending = true;
+    adapter.status('Saving…');
+    try {
+      while (pending && !disposed) {
+        const next = pending;
+        pending = undefined;
+        revision = await adapter.write(next, revision);
+      }
+      if (!disposed) adapter.status('Saved');
+    } catch (e) {
+      if (!disposed) fail(e.message);
+    } finally {
+      sending = false;
+      if (!disposed) receive(latest);
+    }
+  }
+  const app = createApp(Studio, { host: { source: initial.source, save, fail } });
+  const vm = app.mount(mount);
+  return {
+    receive,
+    destroy() {
+      disposed = true;
+      app.unmount();
+      root.replaceChildren();
+    },
+  };
+}

@@ -44,7 +44,10 @@ function start(e, index) {
 }
 function move(e) {
   if (!drag.value) return;
-  const row = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-layer]');
+  const row = e.currentTarget
+    .getRootNode()
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest('[data-layer]');
   drag.value.to = row ? Number(row.dataset.layer) : undefined;
 }
 function drop() {
