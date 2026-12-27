@@ -1,3 +1,4 @@
+export { default as mascot } from '../assets/carny-mascot.png';
 export { default as logo } from '../assets/carnylabels.png';
 import { createApp } from 'vue';
 import Studio from './Studio.vue';

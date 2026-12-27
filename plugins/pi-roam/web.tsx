@@ -12,7 +12,16 @@ import {
 } from '@earendil-works/pi-roam/v1/web';
 import { thingMention } from '@earendil-works/pi-roam/v1/web/mentions';
 import { Editor } from './editor.tsx';
+import { mascot } from './generated/studio.js';
 import { LibraryApp, Label, LabelView, Manager, ManagerView, messages } from './contract.ts';
+
+function ManagerIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+      <image href={mascot} width="24" height="24" />
+    </svg>
+  );
+}
 
 export default defineFacet((_, self) => {
   appView(self, {
@@ -25,7 +34,7 @@ export default defineFacet((_, self) => {
   homePart(self, { slot: 'tile', part: labelsPlugin.id('tile'), component: Tile });
   thingPage(self, Manager, {
     title: messages.message('manager'),
-    icon: DraftIcon,
+    icon: ManagerIcon,
     face: { share: false },
     views: [
       {

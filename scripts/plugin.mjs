@@ -49,7 +49,7 @@ await writeFile(
 );
 await writeFile(
   `${out}/studio.d.ts`,
-  `export const css:string, managerCss:string, logo:string;
+  `export const css:string, managerCss:string, logo:string, mascot:string;
 export type Snapshot={source:string;revision:number};
 export function proof(source:string):Promise<string>;
 export function mountStudio(el:HTMLElement,initial:Snapshot,adapter:{personal:boolean;live:import('./core/live.ts').Relay;write(source:string,revision:number):Promise<number>;status(message:string,failed?:boolean):void},css:string):{receive(value:Snapshot):void;destroy():void};`,
