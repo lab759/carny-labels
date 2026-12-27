@@ -4,10 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  fabric>canvas: '-'
-  fabric>jsdom: '-'
-
 importers:
 
   .:
@@ -21,9 +17,6 @@ importers:
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.5.48(typescript@6.0.3))
-      fabric:
-        specifier: ^7.4.0
-        version: 7.4.0
       jsbarcode:
         specifier: ^3.12.3
         version: 3.12.3
@@ -922,10 +915,6 @@ packages:
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
-
-  fabric@7.4.0:
-    resolution: {integrity: sha512-NalYDc3eifTl1C33zryQwpH6+XA/2ClxQrH9vkASkZw3tbkRmorpikhYMmxhUTmi7O3e9ODz0vOT8qfaCh9IVA==}
-    engines: {node: '>=20.0.0'}
 
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
@@ -2344,8 +2333,6 @@ snapshots:
       '@types/estree': 1.0.11
 
   expect-type@1.4.0: {}
-
-  fabric@7.4.0: {}
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:

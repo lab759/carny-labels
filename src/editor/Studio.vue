@@ -128,9 +128,7 @@ onMounted(async () => {
     saved.value = 'Session only';
   }
 });
-const engines = ['Fabric', 'SVG'],
-  engine = ref('SVG'),
-  device = ref('P21'),
+const device = ref('P21'),
   portrait = computed(() => device.value === 'PM220'),
   full = computed(() => profiles[device.value]),
   side = computed(() => panel(full.value.width, full.value.height, doc.value.split)),
@@ -464,17 +462,6 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           <Redo2 />
         </button>
       </div>
-      <div class="switch" aria-label="Editor engine">
-        <button
-          v-for="name of engines"
-          :key="name"
-          :aria-pressed="engine === name"
-          :class="{ active: engine === name }"
-          @click="engine = name"
-        >
-          {{ name }}
-        </button>
-      </div>
       <div class="actions">
         <PrinterMenu />
         <button v-if="!mobile" @click="openPanel('library')">
@@ -620,13 +607,12 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               }"
             >
               <Stage
-                :key="engine + device + doc.split + turn"
+                :key="device + doc.split + turn"
                 :turn
                 :doc
                 :w
                 :h
                 :zoom
-                :engine
                 :sel
                 :selection
                 :multi
@@ -697,10 +683,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               <Maximize2 />{{ Math.round(mag * 100) }}%</button
             ><button title="Zoom in" @click="mag = Math.min(3, mag + 0.25)"><Plus /></button>
           </div>
-          <small v-if="!mobile"
-            >{{ engine === 'Fabric' ? 'Fabric.js' : 'Native SVG' }} ·
-            {{ doc.items.length }} elements</small
-          >
+          <small v-if="!mobile">SVG · {{ doc.items.length }} elements</small>
         </div>
         <div v-if="compact && (multi || selection.length)" class="dock selection-dock">
           <button v-if="obj" @click="edit(sel)"><SlidersHorizontal />Edit</button>

@@ -24,7 +24,6 @@
     "@lucide/vue": "^1.96.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.1.0",
-    "fabric": "^7.4.0",
     "jsbarcode": "^3.12.3",
     "qrcode": "^1.5.4",
     "tailwindcss": "^4.3.5",
@@ -47,12 +46,6 @@
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.4.5"
-  },
-  "pnpm": {
-    "overrides": {
-      "fabric>canvas": "-",
-      "fabric>jsdom": "-"
-    }
   },
   "packageManager": "pnpm@10.34.10"
 }

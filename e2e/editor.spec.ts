@@ -40,10 +40,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.stage .hits')).toBeVisible();
 });
 
-test('layer edits survive engine switches, undo and redo', async ({ page }) => {
-  await button(page, 'Fabric').click();
+test('layer edits survive undo and redo', async ({ page }) => {
   await rename(page, 'House Blend', 'Espresso');
-  await button(page, 'SVG').click();
   const art = page.locator('.stage svg.art');
   await expect(art).toContainText('Espresso');
   await button(page, 'Undo').click();
@@ -51,8 +49,6 @@ test('layer edits survive engine switches, undo and redo', async ({ page }) => {
   await button(page, 'Redo').click();
   await expect(art).toContainText('Espresso');
   await rename(page, 'Espresso', 'Dark roast');
-  await button(page, 'Fabric').click();
-  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
   await selectLayer(page, 'Dark roast');
 });
 
@@ -94,25 +90,20 @@ async function dragRight(page: Page, mobile: boolean) {
   }
 }
 
-for (const engine of ['Fabric', 'SVG']) {
-  test(`${engine} drag updates the layer position`, async ({ page, isMobile }) => {
-    await button(page, engine).click();
-    await button(page, isMobile ? 'Text' : 'Add text').click();
-    await textInput(page).fill('Drag me');
-    await textInput(page).press('Enter');
-    await expect(
-      page.locator(engine === 'Fabric' ? '.stage .upper-canvas' : '.stage .selected'),
-    ).toBeVisible();
-    await dragRight(page, !!isMobile);
-    await expect(page.locator('.multi-bar')).toHaveCount(0);
-    await selectLayer(page, 'Drag me');
-    const center = page.getByRole('spinbutton', { name: 'Center X' });
-    // One eighth of the 284-dot label is 35.5 dots, independent of display zoom.
-    await expect
-      .poll(async () => Math.abs(Number(await center.inputValue()) - 177.5))
-      .toBeLessThan(2);
-  });
-}
+test(`SVG drag updates the layer position`, async ({ page, isMobile }) => {
+  await button(page, isMobile ? 'Text' : 'Add text').click();
+  await textInput(page).fill('Drag me');
+  await textInput(page).press('Enter');
+  await expect(page.locator('.stage .selected')).toBeVisible();
+  await dragRight(page, !!isMobile);
+  await expect(page.locator('.multi-bar')).toHaveCount(0);
+  await selectLayer(page, 'Drag me');
+  const center = page.getByRole('spinbutton', { name: 'Center X' });
+  // One eighth of the 284-dot label is 35.5 dots, independent of display zoom.
+  await expect
+    .poll(async () => Math.abs(Number(await center.inputValue()) - 177.5))
+    .toBeLessThan(2);
+});
 
 async function preview(page: Page) {
   await page.locator('header .primary').click();
@@ -142,8 +133,7 @@ test('autosave, saved label and decoded proof reflect edits', async ({ page }) =
   await expect(proof).toHaveJSProperty('naturalWidth', 284);
 });
 
-test('a QR code can be added and printed from either renderer', async ({ page }) => {
-  await button(page, 'Fabric').click();
+test('a QR code can be added and previewed repeatedly', async ({ page }) => {
   await page.getByTitle('Images, QR codes and barcodes').click();
   await button(page, 'QR code').click();
   await page.locator('textarea').fill('Coffee');
@@ -151,7 +141,6 @@ test('a QR code can be added and printed from either renderer', async ({ page })
   await expect(page.locator('.layers')).toContainText('QR code');
   const before = await (await preview(page)).getAttribute('src');
   await button(page, 'Close').click();
-  await button(page, 'SVG').click();
   await expect(page.locator('.stage image')).toBeVisible();
   const proof = await preview(page);
   expect(await proof.getAttribute('src')).toEqual(before);
@@ -194,7 +183,6 @@ test('exported JSON restores rotated, resized items and the exact proof', async 
   await button(page, 'Export JSON').click();
   const file = await (await download).path();
   await button(page, 'Close').click();
-  await button(page, 'SVG').click();
   await rename(page, 'House Blend', 'Changed');
   await button(page, 'My labels').click();
   await page.locator('dialog input[type=file]').setInputFiles(file);
@@ -258,20 +246,17 @@ test('arrange multiple layers and move the selection together', async ({ page, i
   await expect(selected).toHaveCount(0);
 });
 
-test('shift-click selects objects on both canvases', async ({ page, isMobile }) => {
+test('shift-click selects objects on the SVG canvas', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Desktop keyboard shortcut');
-  for (const name of ['SVG', 'Fabric']) {
-    await button(page, name).click();
-    const stage = page.locator('.stage');
-    const box = (await stage.boundingBox())!;
-    await stage.click({ position: { x: (box.width * 47) / 284, y: box.height / 2 } });
-    await stage.click({
-      position: { x: (box.width * 174) / 284, y: (box.height * 39) / 96 },
-      modifiers: ['Shift'],
-    });
-    await expect(page.locator('.layer-entry.chosen')).toHaveCount(2);
-    await page.keyboard.press('Escape');
-  }
+  const stage = page.locator('.stage');
+  const box = (await stage.boundingBox())!;
+  await stage.click({ position: { x: (box.width * 47) / 284, y: box.height / 2 } });
+  await stage.click({
+    position: { x: (box.width * 174) / 284, y: (box.height * 39) / 96 },
+    modifiers: ['Shift'],
+  });
+  await expect(page.locator('.layer-entry.chosen')).toHaveCount(2);
+  await page.keyboard.press('Escape');
 });
 
 test('split copies are linked and rotate view does not change the PNG', async ({ page }) => {
@@ -464,7 +449,7 @@ test('single tap shows contextual actions without enabling multi-select', async 
   await expect(button(page, 'Templates')).toBeVisible();
 });
 
-test('medicine and danger icons are available in both renderers', async ({ page, isMobile }) => {
+test('medicine and danger icons are available in SVG', async ({ page, isMobile }) => {
   for (const name of ['Pill bottle', 'Biohazard']) {
     await button(page, 'Icons').click();
     await page.locator('.icons').getByRole('button', { name, exact: true }).click();
@@ -472,8 +457,6 @@ test('medicine and danger icons are available in both renderers', async ({ page,
     if (isMobile) await page.locator('.workspace').tap({ position: { x: 10, y: 10 } });
   }
   await expect(page.locator('.stage svg.lucide-biohazard')).toBeVisible();
-  await button(page, 'Fabric').click();
-  await expect(page.locator('.stage .upper-canvas')).toBeVisible();
   await preview(page);
 });
 
@@ -481,7 +464,6 @@ test('decorative borders produce distinct printable frames', async ({ page, isMo
   if (isMobile) {
     await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
     await page.getByLabel('Split mode').selectOption('horizontal');
-    await button(page, 'Fabric').click();
   }
   const proofs = new Set();
   for (const name of ['Memo', 'Focus', 'Clasp', 'Ticket', 'Deco', 'Botanical']) {

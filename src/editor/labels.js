@@ -1,4 +1,3 @@
-import { h, render } from 'vue';
 import {
   Network,
   Coffee,
@@ -109,11 +108,6 @@ export const iconGroups = {
 };
 // Keep the flat identifiers used by both renderers and saved documents.
 export const icons = { ...iconGroups.Medicine, ...iconGroups.Danger, ...iconGroups.Everyday };
-export function iconSvg(name) {
-  const div = document.createElement('div');
-  render(h(icons[name], { size: 96, color: 'black', 'stroke-width': 1.7 }), div);
-  return div.innerHTML;
-}
 export { templates, borders, make } from '../../packages/core/catalog';
 export const measure = document.createElement('canvas').getContext('2d');
 export function width(o) {

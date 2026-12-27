@@ -1,12 +1,10 @@
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
-import { Canvas, FabricImage, FabricText, Rect, Ellipse } from 'fabric';
-import { iconSvg, width, height } from './labels';
+import { ref } from 'vue';
+import { width, height } from './labels';
 import { toLocal } from './split';
 import { usePointerSelection } from './usePointerSelection';
 import Art from './Art.vue';
-import Border from './Border.vue';
-const p = defineProps(['doc', 'w', 'h', 'zoom', 'engine', 'sel', 'selection', 'turn', 'multi']);
+const p = defineProps(['doc', 'w', 'h', 'zoom', 'sel', 'selection', 'turn', 'multi']);
 const emit = defineEmits([
   'select',
   'change',
@@ -18,175 +16,15 @@ const emit = defineEmits([
   'marquee',
   'pan',
 ]);
-const el = ref(),
-  root = ref();
-let c,
-  busy = false,
-  drag,
-  version = 0;
+const root = ref();
+let drag;
 const gesture = usePointerSelection(p, root, emit, snap);
 const { bounds, marquee } = gesture;
-const images = new Map();
-const overlay = computed(
-  () =>
-    p.multi ||
-    navigator.maxTouchPoints > 0 ||
-    p.engine === 'SVG' ||
-    p.turn !== 0 ||
-    p.selection.length > 1 ||
-    p.doc.items.some((o) => o.group),
-);
-function scale() {
-  if (!c) return;
-  c.setDimensions({ width: Math.round(p.w * p.zoom), height: Math.round(p.h * p.zoom) });
-  c.setZoom(p.zoom);
-  c.requestRenderAll();
-}
-function syncFabricSelection() {
-  if (!c || busy) return;
-  busy = true;
-  const item = c.item(p.sel);
-  if (p.sel < 0 || overlay.value) c.discardActiveObject();
-  else if (item) c.setActiveObject(item);
-  c.requestRenderAll();
-  busy = false;
-}
-async function draw() {
-  if (!c) return;
-  const id = ++version;
-  const alive = new Set(p.doc.items.map((o) => o.src || o.icon));
-  for (const key of images.keys()) if (!alive.has(key)) images.delete(key);
-  const objects = await Promise.all(
-    p.doc.items.map(async (o) => {
-      const options = {
-        selectable: !o.locked,
-        evented: !o.locked,
-        left: o.x,
-        top: o.y,
-        angle: o.angle,
-        originX: 'center',
-        originY: 'center',
-        cornerColor: 'white',
-        cornerStrokeColor: '#007e79',
-        borderColor: '#007e79',
-        cornerStyle: 'circle',
-        cornerSize: 12,
-        touchCornerSize: 26,
-        transparentCorners: false,
-        padding: 3,
-        lockScalingFlip: true,
-      };
-      let obj;
-      if (o.shape) {
-        obj =
-          o.shape === 'circle'
-            ? new Ellipse({ ...options, rx: o.size / 2, ry: height(o) / 2 })
-            : new Rect({ ...options, width: o.size, height: height(o) });
-      } else if (o.icon || o.src) {
-        const key = o.icon || o.src;
-        if (!images.has(key)) {
-          const img = new Image();
-          img.src =
-            o.src || 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg(o.icon));
-          images.set(
-            key,
-            img.decode().then(() => img),
-          );
-        }
-        obj = new FabricImage(await images.get(key), options);
-        obj.scale(o.size / obj.width);
-      } else
-        obj = new FabricText(o.text, {
-          ...options,
-          fontSize: o.size,
-          fontFamily: o.font,
-          fontWeight: o.bold ? 700 : 400,
-        });
-      obj.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });
-      return obj;
-    }),
-  );
-  if (!c || id !== version) return;
-  busy = true;
-  c.clear();
-  if (objects.length) c.add(...objects);
-  busy = false;
-  syncFabricSelection();
-}
 const guides = ref({});
 function snap(n, center) {
   const snapped = Math.abs(n - center) * p.zoom < 5;
   guides.value[center === p.w / 2 ? 'x' : 'y'] = snapped;
   return snapped ? center : n;
-}
-function index(o) {
-  return c.getObjects().indexOf(o);
-}
-onMounted(() => {
-  if (p.engine !== 'Fabric') return;
-  c = new Canvas(el.value, { selection: false, preserveObjectStacking: true });
-  scale();
-  draw();
-  const pick = () => {
-    if (!busy) emit('select', index(c.getActiveObject()));
-  };
-  c.on('selection:created', pick);
-  c.on('selection:updated', pick);
-  c.on('selection:cleared', () => {
-    if (!busy) emit('select', -1);
-  });
-  c.on('mouse:dblclick', (e) => {
-    if (e.target) emit('edit', index(e.target));
-  });
-  c.on('object:moving', ({ target: t }) => {
-    t.left = snap(t.left, p.w / 2);
-    t.top = snap(t.top, p.h / 2);
-  });
-  c.on('mouse:up', () => {
-    guides.value = {};
-  });
-  c.on('object:modified', ({ target: t }) => {
-    const i = index(t);
-    emit('change', i, {
-      x: t.left,
-      y: t.top,
-      size: t.scaleX * (t.fontSize ?? t.width),
-      angle: t.angle,
-    });
-    emit('commit');
-  });
-});
-watch(() => p.zoom, scale);
-watch([() => p.sel, overlay], syncFabricSelection);
-watch(() => p.doc, draw, { deep: true });
-onUnmounted(() => {
-  c?.dispose();
-  c = null;
-});
-// Fabric owns single-object handles. Keep multi-select in document coordinates
-// rather than converting objects to Fabric ActiveSelection-relative positions.
-function background(e) {
-  if (!e.isPrimary) {
-    gesture.reset();
-    return;
-  }
-  if (!overlay.value && c && e.target === c.upperCanvasEl && !c.findTarget(e).target) {
-    e.preventDefault();
-    gesture.begin(e, -1);
-  }
-}
-function fabricToggle(e) {
-  if (
-    !c ||
-    e.target !== c.upperCanvasEl ||
-    p.selection.length > 1 ||
-    !(e.shiftKey || e.ctrlKey || e.metaKey)
-  )
-    return;
-  e.stopPropagation();
-  e.preventDefault();
-  const i = index(c.findTarget(e).target);
-  if (i >= 0) emit('select', i, e);
 }
 function vector(e, r, o) {
   const [x, y] = toLocal(
@@ -269,20 +107,14 @@ function end(e) {
     ref="root"
     class="stage"
     :style="{ width: w * zoom + 'px', height: h * zoom + 'px' }"
-    @pointerdown.capture="background"
+    @pointerdown.capture="!$event.isPrimary && gesture.reset()"
     @contextmenu.prevent
-    @mousedown.capture="fabricToggle"
     @pointermove="move"
     @pointerup="end"
     @pointercancel="end"
   >
-    <template v-if="engine === 'Fabric'"
-      ><svg class="art" :viewBox="`0 0 ${w} ${h}`">
-        <Border :w :h :id="doc.border" :split="doc.perHalf ? undefined : doc.split" /></svg
-      ><canvas ref="el"
-    /></template>
-    <Art v-else class="art" :doc :w :h />
-    <div v-if="overlay" class="hits" @pointerdown.self="gesture.begin($event, -1)">
+    <Art class="art" :doc :w :h />
+    <div class="hits" @pointerdown.self="gesture.begin($event, -1)">
       <div
         v-for="(o, i) of doc.items"
         :key="i"
