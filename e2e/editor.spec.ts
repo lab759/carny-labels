@@ -494,3 +494,23 @@ test('decorative borders produce distinct printable frames', async ({ page, isMo
   }
   expect(proofs.size).toBe(6);
 });
+
+test('millimeter rulers follow stock, fold, zoom and view without printing', async ({ page }) => {
+  const ruler = page.locator('.rulers');
+  await expect(ruler).toHaveAttribute('aria-label', 'Millimeter rulers: 40 × 14 mm');
+  const size = (await ruler.boundingBox())!.width;
+  await button(page, 'Zoom in').click();
+  await expect.poll(async () => (await ruler.boundingBox())!.width).toBeGreaterThan(size);
+  await page.getByLabel('Split mode').selectOption('vertical');
+  await expect(ruler.locator('.marker')).toHaveText('20');
+  await button(page, 'Rotate view').click();
+  await expect(ruler).toHaveAttribute('aria-label', 'Millimeter rulers: 14 × 40 mm');
+  await expect(ruler.locator('.marker')).toHaveText('20');
+  await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
+  await expect(ruler).toHaveAttribute('aria-label', 'Millimeter rulers: 40 × 30 mm');
+  const png = await (await preview(page)).getAttribute('src');
+  await button(page, 'Close').click();
+  await button(page, 'Millimeter rulers').click();
+  await expect(ruler).toHaveCount(0);
+  expect(await (await preview(page)).getAttribute('src')).toEqual(png);
+});

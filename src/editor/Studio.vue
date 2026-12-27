@@ -2,6 +2,7 @@
 import { defineAsyncComponent, computed, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useElementSize, useMediaQuery } from '@vueuse/core';
 import {
+  Ruler,
   ListChecks,
   AlignStartHorizontal,
   Layers,
@@ -38,6 +39,7 @@ import LayerList from './Layers.vue';
 import { panel, resizePanel, toLocal, viewSplit } from './split';
 import { units } from './arrange';
 import Arrange from './Arrange.vue';
+import Rulers from './Rulers.vue';
 import Stage from './Stage.vue';
 import Border from './Border.vue';
 import { profiles } from '../printing/pipeline';
@@ -130,6 +132,7 @@ function selectLayer(i, event) {
   if (compact.value && sheet.value === 'layers' && obj.value) sheet.value = 'properties';
 }
 const turn = ref(0);
+const rulers = ref(true);
 const view = computed(() =>
   turn.value % 2 ? { width: full.value.height, height: full.value.width } : full.value,
 );
@@ -158,7 +161,8 @@ const zoom = computed(
     Math.max(
       0.1,
       Math.min(
-        (aw.value - (mobile.value ? 36 : 78)) / view.value.width,
+        (aw.value - (rulers.value ? (mobile.value ? 4 : 40) : mobile.value ? 36 : 78)) /
+          view.value.width,
         (ah.value - 100) / view.value.height,
         3.8,
       ),
@@ -537,7 +541,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
             </button>
           </div>
         </div>
-        <div class="workspace" ref="area" @pointerdown.self="pick(-1)">
+        <div class="workspace" :class="{ ruled: rulers }" ref="area" @pointerdown.self="pick(-1)">
           <div
             class="paper m-auto"
             :style="{ width: view.width * zoom + 'px', height: view.height * zoom + 'px' }"
@@ -582,6 +586,14 @@ onUnmounted(() => window.removeEventListener('keydown', key));
               />
               <div v-if="doc.split" class="fold" />
             </div>
+            <Rulers
+              v-if="rulers"
+              :width="view.width * zoom"
+              :height="view.height * zoom"
+              :mm-width="stock.width"
+              :mm-height="stock.height"
+              :split="viewSplit(doc.split, turn)"
+            />
             <div class="size">
               <template v-if="doc.split"
                 >One sticker · {{ stock.width }} × {{ stock.height }} mm<br />Edit
@@ -606,6 +618,15 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           <div class="zoomer">
             <button title="Rotate view" aria-label="Rotate view" @click="rotateView">
               <RotateCw />{{ turn * 90 }}°
+            </button>
+            <button
+              title="Millimeter rulers"
+              aria-label="Millimeter rulers"
+              :aria-pressed="rulers"
+              :class="{ chosen: rulers }"
+              @click="rulers = !rulers"
+            >
+              <Ruler />
             </button>
             <button title="Zoom out" @click="mag = Math.max(0.5, mag - 0.25)"><Minus /></button
             ><button title="Fit to screen" @click="resetZoom">

@@ -82,3 +82,6 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 
 ## Decorative frames
 - [x] Added Memo, Focus, Clasp, Ticket, Deco and Botanical SVG frames with scalable corner details. Existing numeric border IDs are unchanged. Focused Chromium checks verified six distinct PNG proofs on P21 (desktop SVG) and split PM220 (mobile Fabric).
+
+## Millimeter rulers
+- [x] Optional top and left rulers, enabled initially. One-millimeter ticks follow the nominal stock dimensions, zoom, rotation and split position. Display only; not a calibrated physical scale or printer margin measurement. Four targeted browser checks passed, including unchanged PNG output.

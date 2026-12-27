@@ -935,3 +935,12 @@ select:focus-visible {
     justify-content: flex-end;
   }
 }
+.studio .workspace.ruled {
+  padding-inline: 43px 18px;
+}
+@media (max-width: 370px) {
+  .studio .foot button {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+}
