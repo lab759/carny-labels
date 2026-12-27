@@ -93,3 +93,30 @@ export function decodeJob(bytes: Uint8Array) {
     }
   return { device, density, width, height, data };
 }
+
+// Packed dot bytes only, without serial headers, status queries or PRINT commands.
+export function packBitmap(job: Uint8Array) {
+  const { device, density } = decodeJob(job);
+  return btoa(
+    String.fromCharCode(...job.subarray(header(device, density).length, -trailer.length)),
+  );
+}
+export function unpackBitmap(device: Device, density: number, bits: string) {
+  const prefix = header(device, density);
+  const pixels = Uint8Array.from(atob(bits), (c) => c.charCodeAt(0));
+  const p = profiles[device];
+  if (pixels.length !== p.width * Math.ceil(p.height / 8)) throw Error('Incorrect bitmap size');
+  const job = new Uint8Array(prefix.length + pixels.length + trailer.length);
+  job.set(prefix);
+  job.set(pixels, prefix.length);
+  job.set(trailer, prefix.length + pixels.length);
+  return job;
+}
+export function proofPng(job: Uint8Array) {
+  const { data, width, height } = decodeJob(job);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
+  return canvas.toDataURL();
+}

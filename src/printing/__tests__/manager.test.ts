@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { effectScope } from 'vue';
 import { createPrinter } from '../manager';
-import { encodeJob } from '../pipeline';
+import { encodeJob, packBitmap, unpackBitmap, profiles } from '../pipeline';
 // Synthetic replies, based on the observed P21 ready/pink/gapped 14×40 mm and CONFIG fields.
 function simulated() {
   let input: ReadableStreamDefaultController<Uint8Array>;
@@ -51,7 +51,7 @@ function setup() {
   return {
     ...mock,
     printer,
-    dispose() {
+    dispose: () => {
       scope.stop();
       vi.unstubAllGlobals();
     },
@@ -120,4 +120,14 @@ it('selects the pink stock profile and refuses to write after a roll change', as
   } finally {
     dispose();
   }
+});
+
+it.each(['P21', 'PM220'] as const)('round trips %s dots without serial commands', (device) => {
+  const { width, height } = profiles[device];
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  data.fill(0, 0, 124);
+  const job = encodeJob(device, { width, height, data }, { density: 7 });
+  const bits = packBitmap(job);
+  expect(atob(bits).length).toBe((width * height) / 8);
+  expect(unpackBitmap(device, 7, bits)).toEqual(job);
 });

@@ -1,5 +1,6 @@
 import {
   editor,
+  arr,
   type IdOf,
   int,
   method,
@@ -21,12 +22,39 @@ export const Snapshot = obj({
   source: Source,
   proof: str({ max: 160000 }),
 });
+const key = str({ max: 80 });
+const roll = { device: key, color: key };
+const station = obj({ ...roll, id: key, name: str({ max: 48 }), mode: key, ready: bool() });
+const ticket = obj({
+  ...roll,
+  copies: int({ min: 1, max: 100 }),
+  density: int({ min: 0, max: 15 }),
+  bitmaps: arr(str({ max: 12800 }), { min: 1, max: 100 }),
+});
+const live = method(
+  obj({
+    op: key,
+    id: opt(key),
+    secret: opt(key),
+    job: opt(key),
+    station: opt(station),
+    ticket: opt(ticket),
+  }),
+  obj({
+    stations: opt(arr(station)),
+    job: opt(key),
+    state: opt(key),
+    ticket: opt(ticket),
+    error: opt(str()),
+  }),
+);
 export const Label = labelsPlugin.thing('label', {
   version: 1,
   make: { atLeast: editor },
   input: obj({ source: opt(Source) }),
   state: { snapshot: Snapshot },
   methods: {
+    live,
     save: method(obj({ revision: Revision, source: Source }), Revision),
     queue: method(obj({ revision: Revision, queued: bool() })),
     proof: method(obj({ revision: Revision, png: str({ max: 160000 }) })),
@@ -35,7 +63,7 @@ export const Label = labelsPlugin.thing('label', {
     read: { label: messages.message('read'), gives: ['snapshot'], atLeast: viewer },
     write: {
       label: messages.message('write'),
-      gives: ['read', 'save', 'proof', 'queue'],
+      gives: ['read', 'save', 'proof', 'queue', 'live'],
       atLeast: editor,
     },
   },

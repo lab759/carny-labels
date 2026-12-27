@@ -1,3 +1,4 @@
+import { LivePrinters } from './relay.ts';
 import { defineFacet, bool, invalid, keyed, method, obj, str } from '@earendil-works/pi-roam/v1';
 import { thingServer, serveSelections } from '@earendil-works/pi-roam/v1/server';
 import { AllLabels, Label, LabelId, Revision, Snapshot, Source, messages } from './contract.ts';
@@ -35,6 +36,7 @@ function refused() {
   return invalid('args', 'Invalid label or proof', { message: messages.message('invalid') });
 }
 export default defineFacet((host) => {
+  const relay = new LivePrinters();
   serveSelections(host, [AllLabels]);
   host.serve(Store, (_, self) => {
     const labels = self.document(Labels);
@@ -98,9 +100,18 @@ export default defineFacet((host) => {
     };
   });
   thingServer(host, Label, {
-    implement: ({ thing, self }) => {
+    implement: ({ thing, self, caller }) => {
       const store = self.get(Store, {});
       return {
+        live: async (args) => {
+          const response = relay.handle(
+            { person: caller.kind === 'person' ? caller.person : '', label: thing },
+            args,
+          );
+          if (args.op === 'submit' && response.job)
+            setTimeout(() => relay.sweep(Date.now()), 91000).unref();
+          return response;
+        },
         snapshot: () => store.labels.at(thing),
         save: (args, ctx) => store.save({ ...args, id: thing }, ctx),
         queue: (args, ctx) => store.queue({ ...args, id: thing }, ctx),
