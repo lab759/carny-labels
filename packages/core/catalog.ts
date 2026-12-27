@@ -79,8 +79,16 @@ export function make(i: number, portrait: boolean) {
   return {
     border,
     items: [
-      { icon, x: portrait ? 120 : 47, y: portrait ? 90 : 48, size: portrait ? 84 : 48, angle: 0 },
       {
+        role: 'icon',
+        icon,
+        x: portrait ? 120 : 47,
+        y: portrait ? 90 : 48,
+        size: portrait ? 84 : 48,
+        angle: 0,
+      },
+      {
+        role: 'title',
         text: title,
         x,
         y: portrait ? 180 : 39,
@@ -90,6 +98,7 @@ export function make(i: number, portrait: boolean) {
         font: i === 1 || i === 3 ? 'Georgia' : 'Arial',
       },
       {
+        role: 'subtitle',
         text: sub,
         x,
         y: portrait ? 214 : 65,

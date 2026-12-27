@@ -24,10 +24,11 @@ export async function proof(source) {
 // One writer in flight. Coalesce newer local commits; never rebase them onto a remote edit.
 export function mountStudio(container, initial, adapter, css) {
   const root = container.shadowRoot ?? container.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = css;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  root.adoptedStyleSheets = [sheet];
   const mount = document.createElement('div');
-  root.replaceChildren(style, mount);
+  root.replaceChildren(mount);
   let revision = initial.revision,
     latest = initial,
     pending,

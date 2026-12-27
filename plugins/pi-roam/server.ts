@@ -1,5 +1,6 @@
+import { AllLabels } from './contract.ts';
 import { defineFacet, invalid, keyed, method, obj, str } from '@earendil-works/pi-roam/v1';
-import { thingServer } from '@earendil-works/pi-roam/v1/server';
+import { thingServer, serveSelections } from '@earendil-works/pi-roam/v1/server';
 import { Label, LabelId, Revision, Snapshot, Source, messages } from './contract.ts';
 import { labelsPlugin } from './plugin.ts';
 import { parseLabel, serialize, profiles } from './generated/core/index.ts';
@@ -34,6 +35,7 @@ function refused() {
   return invalid('args', 'Invalid label or proof', { message: messages.message('invalid') });
 }
 export default defineFacet((host) => {
+  serveSelections(host, [AllLabels]);
   host.serve(Store, (_, self) => {
     const labels = self.document(Labels);
     return {

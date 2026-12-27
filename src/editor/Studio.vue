@@ -89,7 +89,7 @@ function applyRemote(source) {
   modal.value = '';
   sheet.value = '';
 }
-defineExpose({ applyRemote, dirty: () => snapshot() !== stack.value[cursor.value] });
+defineExpose({ applyRemote, dirty: () => !!modal.value || snapshot() !== stack.value[cursor.value] });
 async function persist() {
   if (host) {
     try {

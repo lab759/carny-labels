@@ -1,3 +1,8 @@
+import { Library, Tile } from './library.tsx';
+import { homePart } from '@earendil-works/pi-roam/v1/web/home';
+import { appView } from '@earendil-works/pi-roam/v1/web';
+import { LibraryApp } from './contract.ts';
+import { labelsPlugin } from './plugin.ts';
 import { defineFacet, Translations } from '@earendil-works/pi-roam/v1';
 import {
   DraftIcon,
@@ -10,6 +15,13 @@ import { useLayoutEffect, useRef, useState, useEffect } from 'react';
 import { Label, LabelView, messages } from './contract.ts';
 import { mountStudio, css, proof } from './generated/studio.js';
 export default defineFacet((_, self) => {
+  appView(self, {
+    id: LibraryApp,
+    title: messages.message('title'),
+    icon: DraftIcon,
+    component: Library,
+  });
+  homePart(self, { slot: 'tile', part: labelsPlugin.id('tile'), component: Tile });
   thingPage(self, Label, {
     title: messages.message('label'),
     icon: DraftIcon,

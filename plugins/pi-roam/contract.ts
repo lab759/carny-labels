@@ -32,3 +32,9 @@ export const Label = labelsPlugin.thing('label', {
 });
 export type LabelId = IdOf<typeof Label>;
 export const LabelId = str<LabelId>();
+export const LibraryApp = labelsPlugin.app('library');
+export const AllLabels = labelsPlugin.selection('all', {
+  kinds: [Label],
+  depth: 'everything',
+  sort: [{ by: 'madeAt', dir: 'desc' }],
+});

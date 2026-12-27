@@ -89,7 +89,8 @@ function item(value: unknown): Item {
 export function identify(items: Item[]) {
   const ids = new Set<string>();
   for (const entry of items) {
-    if (!entry.id || ids.has(entry.id)) entry.id = crypto.randomUUID();
+    if (!entry.id || ids.has(entry.id))
+      entry.id = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
     ids.add(entry.id);
     entry.type =
       'text' in entry ? 'text' : 'icon' in entry ? 'icon' : 'shape' in entry ? 'shape' : 'image';

@@ -125,7 +125,7 @@ export default defineFacet((_, self) => {
         },
       }),
       defineTool({
-        name: 'preparePrint',
+        name: 'preflight',
         description: `Check stock, layout and batch count. Show with ${open}; a person must select Preview & print. No serial access.`,
         parameters: obj({ label: LabelId }),
         structuredOutputSchema: obj({
