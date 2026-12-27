@@ -37,8 +37,10 @@ try {
   });
   await page.goto(url);
   await page.getByText('Carny Labels', { exact: true }).first().click();
+  await expect(page.getByText(/Saving to Global/)).toBeVisible();
   await page.getByRole('button', { name: 'Equipment' }).click();
   await expect(page.locator('.studio')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage label' })).toBeVisible();
   const station = await context.newPage();
   await station.addInitScript(() => {
     let input;
@@ -155,6 +157,8 @@ try {
   await page.goBack();
   await expect(page.getByText(/Queued for print review · r2/)).toBeVisible();
   await expect(page.getByRole('link', { name: /Equipment/ }).locator('img')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage label' }).click();
+  await expect(page.getByText(/^Delete/).first()).toBeVisible();
   expect(errors).toEqual([]);
   console.log('Home, Studio, live edits, queue, mobile preview and saved proof passed.');
 } finally {

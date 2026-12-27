@@ -105,6 +105,22 @@ function Preset({ source, name, select }: { source: string; name: string; select
     </button>
   );
 }
+export function ManageLabel({ workspace, id }: { workspace: WorkspaceId; id: LabelId }) {
+  const links = useLinks();
+  return (
+    <a
+      style={{
+        display: 'inline-block',
+        fontSize: 12,
+        textDecoration: 'underline',
+        marginInline: 8,
+      }}
+      href={links.href({ kind: 'thing', workspace, thing: id }, { kind: 'settings' })}
+    >
+      Manage label
+    </a>
+  );
+}
 function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; name: string }) {
   const h = useThing(Label, workspace, id, ['snapshot']);
   const links = useLinks();
@@ -130,6 +146,7 @@ function Saved({ workspace, id, name }: { workspace: WorkspaceId; id: LabelId; n
           {p?.device} · {p?.rows?.length || 1} label(s)
         </small>
       </a>
+      <ManageLabel workspace={workspace} id={id} />
       {p && (
         <button
           style={{ cursor: 'pointer', textDecoration: 'underline', fontSize: 12 }}
@@ -179,8 +196,14 @@ function Gallery({ workspace }: { workspace: WorkspaceId }) {
     <section>
       <h2>New from a template</h2>
       <small>
-        Creates a shared label here: {hold.held.data.info.name}. For a session-only label, ask in
-        chat.
+        {hold.held.data.info.parent === null ? (
+          <strong>Saving to Global. New labels also appear in Pi Roam outside this app.</strong>
+        ) : (
+          <>
+            Saving to <strong>{hold.held.data.info.name}</strong>.
+          </>
+        )}{' '}
+        For a conversation-only label, ask in chat.
       </small>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBlock: 12 }}>
         <input
@@ -238,6 +261,7 @@ export function Library({ focus, route, path }: AppProps) {
   return <Shelf workspace={workspace} />;
 }
 function Shelf({ workspace }: { workspace: WorkspaceId }) {
+  const root = useWorkspace(PI_WORKSPACE, ['info']);
   const labels = useSelection(AllLabels, { workspace });
   const action = useAction();
   const [offset, setOffset] = useState(0);
@@ -255,7 +279,12 @@ function Shelf({ workspace }: { workspace: WorkspaceId }) {
               {rows.map((row) => (
                 <div key={row.row}>
                   <Saved workspace={row.parent} id={row.row as LabelId} name={row.name} />
-                  <small>{names.workspaces.get(row.parent)?.name}</small>
+                  <small style={{ display: 'block' }}>
+                    Saved in:{' '}
+                    {root.kind === 'ready' && row.parent === root.held.data.info.workspace
+                      ? 'Global'
+                      : names.workspaces.get(row.parent)?.name}
+                  </small>
                 </div>
               ))}
               {!rows.length && 'No labels here yet.'}

@@ -1,4 +1,4 @@
-import { Library, Tile } from './library.tsx';
+import { Library, Tile, ManageLabel } from './library.tsx';
 import { homePart } from '@earendil-works/pi-roam/v1/web/home';
 import { labelsPlugin } from './plugin.ts';
 import { defineFacet, Translations } from '@earendil-works/pi-roam/v1';
@@ -42,7 +42,7 @@ type Props = ThingViewProps<typeof Label, ['snapshot']>;
 function Studio(props: Props) {
   return <Editor key={props.thing} {...props} />;
 }
-function Editor({ held }: Props) {
+function Editor({ held, workspace, thing }: Props) {
   const { snapshot } = held.data;
   const write = held.can.write;
   const { overlap } = useAction(held);
@@ -144,6 +144,7 @@ function Editor({ held }: Props) {
             {snapshot.queued ? 'Queued for review · clear' : 'Queue for print review'}
           </button>
         )}
+        <ManageLabel workspace={workspace} id={thing} />
         {state.failed && (
           <button onClick={() => reload((v) => v + 1)}>Discard local edits & reload</button>
         )}
