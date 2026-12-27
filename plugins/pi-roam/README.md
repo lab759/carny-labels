@@ -32,7 +32,11 @@ Review and confirm the local plugin installation. Refresh Home and open **Carny 
 - “Make 12 Numbered boxes labels, 001 to 012. Queue them for review, don't print.”
 - “Create a PM220 QR label for https://example.org.”
 
-The gallery says where a new label will be saved. **Home creates in Global**, not in a private session. A chat creation defaults to that session. Existing labels are listed by access, newest first, eight at a time. Viewers see the first proof. Editors can save and queue. **Reuse without batch rows** copies the artwork, including any text and embedded images, into the original place; chat duplication also copies batch rows. Gallery printer preference stays in this browser. The plugin edits one design per thing: switching printers rescales it. The standalone app still keeps independent printer drafts.
+## Where labels live
+
+- **My library** is private to the signed-in person on this Pi and syncs across their devices. Home templates save here by default, not in Global. Search by name, printer or folder. **Organise** renames or assigns a folder. **Duplicate** includes batch data. **Delete** permanently removes the selected library entry after confirmation.
+- **Pi Roam labels** are native things. Chat creates one in that conversation by default. Existing native labels stay in their original places. **Manage label** opens the place's own permission-checked controls. Use **Save to library** for a private copy, or save just the artwork without batch rows.
+- **Open in conversation** makes a new native copy in a conversation you choose where you can create labels. Its participants and agents can access it according to their roles. Batch rows are excluded unless explicitly selected. Neither copy stays linked to its source. A private library URL does not grant access.
 
 In Pi, applying Batch saves its rows with the shared label, unlike standalone mode. Limit: 100 variants, 2 MiB of normalized JSON per thing including embedded PNGs. **Local copies** uses the browser library on the Pi origin; local copies and JSON export are design-only, not an export of shared batch rows or revision history. Export/import JSON to move designs between origins. V1 imports are upgraded to V2 with stable IDs. Avoid saving private copies on shared browsers.
 
@@ -46,7 +50,7 @@ The open writable browser generates and caches a **first-row** PNG via the print
 
 ## Live printer sharing
 
-1. On the connected device, open an editable label → **Printer settings** → **Connect printer**. Check the stock, give the station a name and choose **Start sharing**. Default: only your signed-in devices. The broader option also accepts requests from editors of this particular label and allows its agents to discover the printer via `printers`. Keep this editor open.
+1. On the connected device, open an editable label → **Printer settings** → **Connect printer**. Check the stock, give the station a name and choose **Start sharing**. Default: only your signed-in devices. For native labels the broader option also accepts requests from editors of this particular label and allows its agents to discover the printer via `printers`. Keep this editor open.
 2. On another client with edit access, choose **Preview & print** → **Find shared printers**, select a destination and request the print. No Web Serial is needed on this client. Cancel while pending; closing the dialog alone does not cancel.
 3. Review the actual dots, copies and density on the connected device. Reject or **Approve & print**. Every request needs approval. **Sent** means serial writes completed, not proof of paper output. Check physical output before retrying an uncertain request.
 

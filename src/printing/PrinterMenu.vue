@@ -11,6 +11,7 @@ const props = defineProps<{
   device: Device;
   compact: boolean;
   shared: boolean;
+  personal?: boolean;
 }>();
 const emit = defineEmits<{ adapt: [device: Device] }>();
 const color = defineModel<Surface | 'auto'>({ required: true });
@@ -144,7 +145,7 @@ async function run(action: () => Promise<void>) {
             maxlength="48"
             v-model="live.name"
           />
-          <select aria-label="Sharing mode" v-model="live.mode">
+          <select v-if="!personal" aria-label="Sharing mode" v-model="live.mode">
             <option value="review">My devices + label editors</option>
             <option value="mine">Only my devices</option>
           </select>

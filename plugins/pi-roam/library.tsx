@@ -247,6 +247,9 @@ function Shelf({ workspace, open }: { workspace: WorkspaceId; open: (id: string)
   const personal = useHeld(Personal, { id: '' }, ['list']);
   const entries = personal.kind === 'ready' ? personal.held.data.list : [];
   const folders = Array.from(new Set(entries.map((row) => row.folder).filter(Boolean))).sort();
+  useEffect(() => {
+    if (personal.kind === 'ready' && folder && !folders.includes(folder)) choose('');
+  }, [personal.kind, folder, folders]);
   const match = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
   const filtered = entries.filter(
     (row) =>
@@ -375,6 +378,7 @@ export function SaveCopy({ name, source }: { name: string; source: string }) {
   const action = useAction(write);
   const [saved, set] = useState('');
   if (!write) return null;
+  const label = parseLabel(JSON.parse(source));
   return (
     <>
       <button
@@ -387,6 +391,23 @@ export function SaveCopy({ name, source }: { name: string; source: string }) {
       >
         {saved === source ? 'Copy saved to My library' : 'Save to library'}
       </button>
+      {!!label.rows?.length && (
+        <button
+          style={textButton}
+          disabled={action.pending || saved === source}
+          onClick={async () => {
+            const result = await action.run((ctx) =>
+              write.create(
+                { name, folder: '', source: serialize({ device: label.device, doc: label.doc }) },
+                ctx,
+              ),
+            );
+            if (result.kind === 'done') set(source);
+          }}
+        >
+          Save without batch rows
+        </button>
+      )}
       {action.error}
     </>
   );
@@ -405,7 +426,7 @@ function PersonalEditor({ id, back }: { id: string; back: () => void }) {
         <strong>{item?.name}</strong>
       </div>
       {hold.kind === 'ready' && snapshot ? (
-        <Editor snapshot={snapshot} write={hold.held.can.write} />
+        <Editor personal snapshot={snapshot} write={hold.held.can.write} />
       ) : hold.kind === 'failed' ? (
         hold.error
       ) : hold.kind === 'ready' ? (
@@ -433,7 +454,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
   const [mode, set] = useState('');
   const [editName, rename] = useState(name),
     [editFolder, move] = useState(folder);
-  const [expected, expect] = useState(revision);
+  const [expected, captureRevision] = useState(revision);
   return (
     <div>
       <button style={{ ...card, width: '100%' }} onClick={() => open(id)}>
@@ -456,7 +477,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
                 onClick={() => {
                   rename(name);
                   move(folder);
-                  expect(revision);
+                  captureRevision(revision);
                   set('edit');
                 }}
               >
@@ -481,7 +502,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
               <button
                 style={textButton}
                 onClick={() => {
-                  expect(revision);
+                  captureRevision(revision);
                   set('delete');
                 }}
               >
@@ -534,7 +555,7 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
               </button>
             </div>
           )}
-          {mode === 'chat' && <CopyToChat name={name} source={snapshot.source} />}
+          {mode === 'chat' && <CopyToChat key={revision} name={name} source={snapshot.source} />}
           {mode && (
             <button style={textButton} onClick={() => set('')}>
               Cancel
@@ -548,6 +569,8 @@ function PersonalCard({ id, name, folder, device, revision, queued, open }: Card
 }
 const destinations = { makes: Label } as const;
 function CopyToChat({ name, source }: { name: string; source: string }) {
+  const [includeRows, include] = useState(false);
+  const label = parseLabel(JSON.parse(source));
   const places = useRolePlaces(PI_WORKSPACE, destinations);
   const sessions =
     places.kind === 'ready' ? places.rows.filter((p) => p.kind === SessionWorkspace.name) : [];
@@ -559,9 +582,18 @@ function CopyToChat({ name, source }: { name: string; source: string }) {
   return (
     <div>
       <small>
-        Creates an independent copy including batch rows, accessible to people and agents in that
-        conversation.
+        Creates an independent copy accessible to people and agents in that conversation.
       </small>
+      {!!label.rows?.length && (
+        <label style={{ display: 'block' }}>
+          <input
+            type="checkbox"
+            checked={includeRows}
+            onChange={(e) => include(e.target.checked)}
+          />{' '}
+          Include {label.rows.length} batch rows
+        </label>
+      )}
       <select
         style={{ ...card, width: '100%' }}
         aria-label="Conversation"
@@ -583,7 +615,19 @@ function CopyToChat({ name, source }: { name: string; source: string }) {
           if (!selected) return;
           const workspace = selected.workspace;
           const r = await action.run((ctx) =>
-            make(workspace, Label, { name, input: { source } }, ctx),
+            make(
+              workspace,
+              Label,
+              {
+                name,
+                input: {
+                  source: includeRows
+                    ? source
+                    : serialize({ device: label.device, doc: label.doc }),
+                },
+              },
+              ctx,
+            ),
           );
           if (r.kind === 'done') links.open({ kind: 'thing', workspace, thing: r.value.thing });
         }}

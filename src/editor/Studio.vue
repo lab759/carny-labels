@@ -494,6 +494,7 @@ onUnmounted(() => window.removeEventListener('keydown', key));
           :device
           :compact="mobile"
           :shared="!!host"
+          :personal="host?.personal"
           v-model="color"
           @adapt="switchDraft"
         />

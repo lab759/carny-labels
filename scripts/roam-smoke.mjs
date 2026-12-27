@@ -163,6 +163,7 @@ try {
   await page.getByLabel('Folder', { exact: true }).fill('Lab');
   await click(page, 'Save changes');
   await expect(page.getByText('Switch test', { exact: true })).toBeVisible();
+  await page.getByLabel('Filter by folder').selectOption('Lab');
   await click(page, 'Duplicate');
   await expect(page.getByText('Switch test copy', { exact: true })).toBeVisible();
   await page.getByLabel('Search labels').fill('copy');
@@ -172,6 +173,12 @@ try {
   await page.getByLabel('Search labels').fill('');
   await page.reload();
   await expect(page.getByText('Switch test', { exact: true })).toBeVisible();
+  await click(page, 'Open in conversation');
+  await expect(page.getByLabel('Conversation', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create conversation copy' })).toBeDisabled();
+  await click(page, 'Cancel');
+  await click(page, /Switch test P21/);
+  await expect(page.locator('.stage svg text').filter({ hasText: 'Home Lab' })).toBeVisible();
   expect(errors).toEqual([]);
   console.log('Home, Studio, live edits, queue, mobile preview and saved proof passed.');
 } finally {

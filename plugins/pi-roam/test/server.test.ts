@@ -71,3 +71,26 @@ it('isolates personal labels by authenticated person, rejects stale deletion and
     await assert.rejects(mine.save!({ revision: 2, source }, ctx));
   });
 });
+it('copies native artwork into the library and back without linking revisions', async () => {
+  const ann = await k.person('Ann');
+  const source = serialize(design({ title: 'Original' }));
+  const original = await k.thingIn(k.pi, 'Original', { source });
+  const copy = await k.holding(ann, k.pi, original, async (ref, ctx) => {
+    const shelf = await ctx.get(Personal, { id: '' });
+    const id = await shelf.create!(
+      { name: 'Mine', folder: '', source: ref.snapshot!.value.source },
+      ctx,
+    );
+    const mine = await ctx.get(Personal, { id });
+    const edited = serialize(design({ title: 'Independent' }));
+    await mine.save!({ source: edited, revision: 1 }, ctx);
+    await until(mine.current!, (rows) => rows[0]?.revision === 2, within('edited', ctx));
+    assert.equal(ref.snapshot!.value.source, source);
+    return mine.current!.value[0]!.source;
+  });
+  const shared = await k.thingIn(k.pi, 'Shared', { source: copy });
+  await k.holding(ann, k.pi, shared, async (ref) => {
+    assert.equal(ref.snapshot!.value.source, copy);
+    assert.equal(ref.snapshot!.value.revision, 1);
+  });
+});

@@ -9,8 +9,9 @@ type EditorProps = {
     | (Owned & Pick<NonNullable<Native['can']['write']>, 'save' | 'live' | 'queue' | 'proof'>)
     | undefined;
   actions?: ReactNode;
+  personal?: boolean;
 };
-export function Editor({ snapshot, write, actions }: EditorProps) {
+export function Editor({ snapshot, write, actions, personal = false }: EditorProps) {
   const { overlap } = useAction(write);
   const container = useRef<HTMLDivElement>(null);
   const studio = useRef<ReturnType<typeof mountStudio> | null>(null);
@@ -29,6 +30,7 @@ export function Editor({ snapshot, write, actions }: EditorProps) {
       container.current!,
       current.current.snapshot,
       {
+        personal,
         async live(args) {
           const { write, overlap } = current.current;
           if (!write) throw Error('Read only');
@@ -52,7 +54,7 @@ export function Editor({ snapshot, write, actions }: EditorProps) {
       studio.current = null;
       editor.destroy();
     };
-  }, [writable, reset]);
+  }, [writable, reset, personal]);
   useLayoutEffect(() => {
     studio.current?.receive(snapshot);
   }, [snapshot]);

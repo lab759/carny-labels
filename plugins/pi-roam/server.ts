@@ -129,6 +129,7 @@ export default defineFacet((host) => {
                 name: name.trim(),
                 folder: folder?.trim() ?? '',
                 id,
+                device: JSON.parse(data).device,
                 snapshot: { revision: 1, source: data, proof: '' },
               });
               return 1;
@@ -147,6 +148,7 @@ export default defineFacet((host) => {
               return ++value.revision;
             }
             if (op === 'save' && data) {
+              item.device = JSON.parse(data).device;
               value.source = data;
               value.proof = '';
               value.queued = false;
@@ -172,11 +174,11 @@ export default defineFacet((host) => {
       return {
         list: self.derive([shelf], ([data]) =>
           data.entries
-            .map(({ snapshot, name, folder, id }) => ({
+            .map(({ snapshot, name, folder, id, device }) => ({
               id,
               name,
               folder,
-              device: JSON.parse(snapshot.source).device as string,
+              device,
               revision: snapshot.revision,
               queued: !!snapshot.queued,
             }))

@@ -58,7 +58,7 @@ const studioMethods = {
 };
 const entryName = str({ min: 1, max: 160 });
 const folder = str({ max: 64 });
-const meta = { id: key, name: entryName, folder };
+const meta = { id: key, name: entryName, folder, device: key };
 export const PersonalData = obj({ entries: arr(obj({ ...meta, snapshot: Snapshot })) });
 export const Personal = labelsPlugin.remote('personal', {
   version: 1,
@@ -66,7 +66,7 @@ export const Personal = labelsPlugin.remote('personal', {
   hostAddress: () => Server(),
   admission: obj({ person: PersonId }),
   state: {
-    list: arr(obj({ ...meta, device: key, revision: Revision, queued: bool() })),
+    list: arr(obj({ ...meta, revision: Revision, queued: bool() })),
     current: arr(Snapshot, { max: 1 }),
   },
   methods: {
