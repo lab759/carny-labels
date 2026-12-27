@@ -120,7 +120,21 @@ export const templates = [
   ['Personal', 'Heart', 'Made with love', 'THANK YOU!', 0],
   ['Numbered boxes', 'Package', 'BOX {{id}}', 'INVENTORY', 3],
 ];
-export const borders = ['None', 'Rounded', 'Double', 'Square', 'Dashed', 'Capsule'];
+// Append only: the array index is the persisted border ID.
+export const borders = [
+  'None',
+  'Rounded',
+  'Double',
+  'Square',
+  'Dashed',
+  'Capsule',
+  'Memo',
+  'Focus',
+  'Clasp',
+  'Ticket',
+  'Deco',
+  'Botanical',
+];
 export function make(i, portrait) {
   const [, icon, title, sub, border] = templates[i];
   const x = portrait ? 120 : 174;

@@ -480,6 +480,8 @@ onUnmounted(() => window.removeEventListener('keydown', key));
         <div v-if="tab === 2" class="borders">
           <button
             v-for="(name, i) in borders"
+            :key="name"
+            :aria-pressed="i === doc.border"
             :class="{ chosen: i === doc.border }"
             @click="
               doc.border = i;

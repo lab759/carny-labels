@@ -79,3 +79,6 @@ Run targeted tests during iteration; reserve full browser runs for integration c
 
 ## Icon library
 - [x] Categorized 48 icons: Medicine (12), Danger (12), Everyday (24). Existing saved icon identifiers retained. Focused Chromium checks passed at desktop and mobile widths. Icons are illustrative, not certified safety pictograms.
+
+## Decorative frames
+- [x] Added Memo, Focus, Clasp, Ticket, Deco and Botanical SVG frames with scalable corner details. Existing numeric border IDs are unchanged. Focused Chromium checks verified six distinct PNG proofs on P21 (desktop SVG) and split PM220 (mobile Fabric).

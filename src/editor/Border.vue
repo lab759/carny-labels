@@ -1,5 +1,7 @@
 <script setup>
 import { computed } from 'vue';
+import DecorativeBorder from './DecorativeBorder.vue';
+import { borders } from './labels';
 const props = defineProps(['w', 'h', 'id', 'split']);
 // A whole-sticker outline extends past the panel viewport. The linked half
 // completes the outline, so neither the editor nor the print adds a fold stroke.
@@ -7,7 +9,8 @@ const width = computed(() => props.w * (props.split === 'vertical' ? 2 : 1));
 const height = computed(() => props.h * (props.split === 'horizontal' ? 2 : 1));
 </script>
 <template>
-  <g v-if="id" fill="none" stroke="black"
+  <DecorativeBorder v-if="id >= 6" :name="borders[id]" :width :height :split />
+  <g v-else-if="id" fill="none" stroke="black"
     ><rect
       x="5"
       y="5"

@@ -476,3 +476,21 @@ test('medicine and danger icons are available in both renderers', async ({ page,
   await expect(page.locator('.stage .upper-canvas')).toBeVisible();
   await preview(page);
 });
+
+test('decorative borders produce distinct printable frames', async ({ page, isMobile }) => {
+  if (isMobile) {
+    await page.getByLabel('Printer', { exact: true }).selectOption('PM220');
+    await page.getByLabel('Split mode').selectOption('horizontal');
+    await button(page, 'Fabric').click();
+  }
+  const proofs = new Set();
+  for (const name of ['Memo', 'Focus', 'Clasp', 'Ticket', 'Deco', 'Botanical']) {
+    if (isMobile || name === 'Memo') await button(page, 'Borders').click();
+    await button(page, name).click();
+    const proof = await preview(page);
+    await expect(proof).toHaveJSProperty('naturalWidth', isMobile ? 240 : 284);
+    proofs.add(await proof.getAttribute('src'));
+    await button(page, 'Close').click();
+  }
+  expect(proofs.size).toBe(6);
+});
